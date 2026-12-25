@@ -1,5 +1,6 @@
 #include "diagnostics.hpp"
 #include <cstdio>
+#include <utility>
 #ifdef __SWITCH__
 #include <switch.h>
 #include <arpa/inet.h>
@@ -47,23 +48,26 @@ void TlsProbe::reset() {
 bool TlsProbe::start(const char* ca_path, Lines& messages, bool allow_sync_dns) {
     messages.clear();
     if (active_) { messages={"TLS check already active."}; return false; }
+    snapshot_=DiagnosticSnapshot{};
+    auto reject=[&](Lines reason) {
+        messages=std::move(reason); unavailable(messages.front()); return false;
+    };
     FILE* file=ca_path?std::fopen(ca_path,"rb"):nullptr;
-    if (!file) { messages={"CA bundle missing. TLS not attempted."}; return false; }
+    if (!file) return reject({"CA bundle missing. TLS not attempted."});
     bool has_data=std::fgetc(file)!=EOF; std::fclose(file);
-    if (!has_data) { messages={"CA bundle empty. TLS not attempted."}; return false; }
+    if (!has_data) return reject({"CA bundle empty. TLS not attempted."});
     const auto* info=curl_version_info(CURLVERSION_NOW);
     if (!info || !(info->features & CURL_VERSION_SSL)) {
-        messages={"TLS backend unavailable."}; return false;
+        return reject({"TLS backend unavailable."});
     }
     // Do not block the render loop on a synchronous resolver.
     const bool async_dns=bool(info->features & CURL_VERSION_ASYNCHDNS);
     if (!async_dns && !allow_sync_dns) {
-        messages={"Async DNS unavailable in this curl build.",
-                  "Use tls sync for an explicit blocking-DNS fallback."};
-        return false;
+        return reject({"Async DNS unavailable in this curl build.",
+                  "Use tls sync for an explicit blocking-DNS fallback."});
     }
     easy_=curl_easy_init(); multi_=curl_multi_init();
-    if (!easy_ || !multi_) { reset(); messages={"Unable to initialize curl."}; return false; }
+    if (!easy_ || !multi_) { reset(); return reject({"Unable to initialize curl."}); }
     CURLcode rc=CURLE_OK;
     auto option=[&](CURLoption key, auto value) {
         if (rc==CURLE_OK) rc=curl_easy_setopt(easy_,key,value);
@@ -81,13 +85,33 @@ bool TlsProbe::start(const char* ca_path, Lines& messages, bool allow_sync_dns) 
     option(CURLOPT_CONNECTTIMEOUT_MS,5000L);
     option(CURLOPT_TIMEOUT_MS,8000L);
     option(CURLOPT_NOSIGNAL,1L);
-    if (rc!=CURLE_OK) { messages={std::string("TLS configuration failed: ")+curl_easy_strerror(rc)}; reset(); return false; }
+    if (rc!=CURLE_OK) { reset(); return reject({std::string("TLS configuration failed: ")+curl_easy_strerror(rc)}); }
     const auto mrc=curl_multi_add_handle(multi_,easy_);
-    if (mrc!=CURLM_OK) { messages={std::string("Unable to start HTTPS: ")+curl_multi_strerror(mrc)}; reset(); return false; }
+    if (mrc!=CURLM_OK) { reset(); return reject({std::string("Unable to start HTTPS: ")+curl_multi_strerror(mrc)}); }
     attached_=true; active_=true;
+    snapshot_.state=CheckState::Running; snapshot_.phase="DNS / CONNECT"; snapshot_.message="Checking the fixed HTTPS endpoint.";
     messages={"Checking example.com via verified HTTPS. B cancels."};
     if(!async_dns) messages.push_back("WARNING: DNS may block the UI until the resolver returns.");
     return true;
+}
+void TlsProbe::unavailable(const std::string& message) {
+    if(active_) return;
+    snapshot_=DiagnosticSnapshot{};
+    snapshot_.state=CheckState::Unavailable; snapshot_.phase="Unavailable"; snapshot_.message=message;
+}
+void TlsProbe::sample() {
+    if(!easy_) return;
+    auto time=[&](CURLINFO key) {
+        double seconds=0;
+        return curl_easy_getinfo(easy_,key,&seconds)==CURLE_OK&&seconds>0
+            ? static_cast<long>(seconds*1000) : -1L;
+    };
+    snapshot_.dns_ms=time(CURLINFO_NAMELOOKUP_TIME);
+    snapshot_.tcp_ms=time(CURLINFO_CONNECT_TIME);
+    snapshot_.tls_ms=time(CURLINFO_APPCONNECT_TIME);
+    snapshot_.total_ms=time(CURLINFO_TOTAL_TIME);
+    curl_easy_getinfo(easy_,CURLINFO_RESPONSE_CODE,&snapshot_.http_status);
+    snapshot_.phase=phase();
 }
 std::string TlsProbe::phase() const {
     if (!active_) return "IDLE";
@@ -122,23 +146,30 @@ bool TlsProbe::tick(Lines& output) {
     if (!active_) return false;
     int running=0;
     CURLMcode rc=curl_multi_perform(multi_,&running);
+    sample();
     if (rc==CURLM_CALL_MULTI_PERFORM) return false;
     if (rc!=CURLM_OK) {
         output={std::string("HTTPS event loop failed: ")+curl_multi_strerror(rc)};
+        snapshot_.state=CheckState::Failed; snapshot_.phase="Event loop failed"; snapshot_.message=output.front();
         reset(); return true;
     }
     int queued=0;
     while (auto* message=curl_multi_info_read(multi_,&queued)) {
         if (message->msg==CURLMSG_DONE && message->easy_handle==easy_) {
             output=finish(message->data.result);
+            const auto code=message->data.result;
+            snapshot_.curl_code=int(code);
+            snapshot_.state=code==CURLE_OK?CheckState::Complete:CheckState::Failed;
+            snapshot_.phase=code==CURLE_OK?"Complete":"Failed";
+            snapshot_.message=code==CURLE_OK?"Certificate and hostname verified.":output[1];
             reset(); return true;
         }
     }
-    if (!running) { output={"HTTPS ended without a completion result."}; reset(); return true; }
+    if (!running) { output={"HTTPS ended without a completion result."}; snapshot_.state=CheckState::Failed; snapshot_.phase="Failed"; snapshot_.message=output.front(); reset(); return true; }
     return false;
 }
 bool TlsProbe::cancel(Lines& output) {
     if (!active_) return false;
-    reset(); output={"HTTPS check cancelled."}; return true;
+    sample(); snapshot_.state=CheckState::Cancelled; snapshot_.phase="Cancelled"; snapshot_.message="HTTPS check cancelled."; reset(); output={"HTTPS check cancelled."}; return true;
 }
 }

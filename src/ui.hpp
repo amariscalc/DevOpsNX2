@@ -1,5 +1,6 @@
 #pragma once
 #include "profiles.hpp"
+#include "diagnostic_state.hpp"
 #include <cstdint>
 #include <deque>
 #include <string>
@@ -28,6 +29,7 @@ public:
     void text(int x,int y,const std::string& str,unsigned color,Font face=Font::Body,int width=W);
     int measure(const std::string& str,Font face=Font::Body) const;
 };
+void draw_diagnostics(Canvas&,bool socket_ready,bool https_ready,const std::string& local,const DiagnosticSnapshot&);
 void draw_dashboard(Canvas&,int selected,const DashboardState& state);
 void draw_terminal(Canvas&,size_t selected,const std::string& status,const std::deque<Entry>& log,int scroll,const std::string& context);
 void draw_catalog(Canvas&,size_t group,size_t selected);

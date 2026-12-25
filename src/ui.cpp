@@ -33,7 +33,7 @@ void badge(Canvas& c,int x,int y,const std::string& text,unsigned fg=green,unsig
 void section(Canvas& c,const std::string& title,const std::string& sub) {
     c.text(268,98,title,ink,Font::Heading,960);c.text(269,142,sub,muted,Font::Small,960);
 }
-enum class Screen {Overview,Terminal,Profiles,Catalog,SSH};
+enum class Screen {Overview,Diagnostics,Terminal,Profiles,Catalog,SSH};
 void shell(Canvas& c,Screen active) {
     c.rect(0,0,W,H,bg);
     c.rect(0,0,W,84,surface);
@@ -42,18 +42,18 @@ void shell(Canvas& c,Screen active) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.0.9",ink,raised);
+    badge(c,1058,25,"v0.1.0",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
-    const char* names[]={"Overview","Terminal","Profiles","CLI library","SSH"};
-    const char* shortkeys[]={"B","","-","ZL","ZR"};
-    const char* marks[]={"::",">_","[]","::","<>"}; 
-    for(int i=0;i<5;++i){
-        int y=116+i*57; bool sel=int(active)==i;
-        if(sel){c.round_rect(30,y,206,49,12,raised);c.round_rect(30,y+8,4,33,2,cyan);}
-        c.text(43,y+10,marks[i],sel?cyan:subdued,Font::Mono,27);
-        c.text(78,y+9,names[i],sel?ink:muted,Font::Body,115);
-        if(!sel && active==Screen::Terminal) {int w=c.measure(shortkeys[i],Font::Small)+14;c.round_rect(226-w,y+11,w,26,7,card);c.text(233-w,y+13,shortkeys[i],muted,Font::Small,w-9);}
+    const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH"};
+    const char* shortkeys[]={"B","","","-","ZL","ZR"};
+    const char* marks[]={"::","++",">_","[]","::","<>"}; 
+    for(int i=0;i<6;++i){
+        int y=110+i*49; bool sel=int(active)==i;
+        if(sel){c.round_rect(30,y,206,43,12,raised);c.round_rect(30,y+6,4,31,2,cyan);}
+        c.text(43,y+7,marks[i],sel?cyan:subdued,Font::Mono,27);
+        c.text(78,y+6,names[i],sel?ink:muted,Font::Body,(!sel&&active==Screen::Terminal&&shortkeys[i][0])?115:148);
+        if(!sel && active==Screen::Terminal && shortkeys[i][0]) {int w=c.measure(shortkeys[i],Font::Small)+14;c.round_rect(226-w,y+8,w,26,7,card);c.text(233-w,y+10,shortkeys[i],muted,Font::Small,w-9);}
     }
     c.rect(38,411,190,1,line);
     c.text(40,428,"CAPABILITIES",subdued,Font::Small,190);
@@ -93,20 +93,26 @@ void paragraph(Canvas& c,int x,int y,int w,const std::string& s,unsigned color=m
 }
 }
 int nav_at(int x,int y) {
-    if(x<30 || x>=236 || y<116 || y>=401) return -1;
-    const int row=(y-116)/57;
-    return (y-116)%57<49 ? row : -1;
+    if(x<30 || x>=236 || y<110 || y>=404) return -1;
+    const int row=(y-110)/49;
+    return (y-110)%49<43 ? row : -1;
 }
 int dashboard_at(int x,int y) {
+    if(x>=268 && x<1256 && y>=302 && y<372) return 0;
     for(int i=0;i<4;++i) {
-        const int left=268+(i%2)*500, top=302+(i/2)*164;
-        if(x>=left && x<left+488 && y>=top && y<top+150) return i;
+        const int left=268+(i%2)*500, top=384+(i/2)*122;
+        if(x>=left && x<left+488 && y>=top && y<top+110) return i+1;
     }
     return -1;
 }
 int dashboard_move(int current,int dx,int dy) {
-    current=std::clamp(current,0,3);
-    return std::clamp(current%2+dx,0,1)+2*std::clamp(current/2+dy,0,1);
+    current=std::clamp(current,0,4);
+    if(current==0) return dy>0?1:0;
+    int row=(current-1)/2,col=(current-1)%2;
+    col=std::clamp(col+dx,0,1);
+    row+=dy;
+    if(row<0) return 0;
+    return 1+2*std::clamp(row,0,1)+col;
 }
 void Canvas::rect(int x,int y,int w,int h,unsigned color) {
     int left=std::max(0,x), right=std::min(W,x+w), top=std::max(0,y), bottom=std::min(H,y+h);
@@ -165,26 +171,73 @@ void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
         c.text(x+16,219,vals[i],color,Font::Strong,294);
         c.text(x+16,251,details[i],muted,Font::Small,294);
     }
+    focus(c,268,302,988,70,selected==0);
+    c.round_rect(284,312,51,50,10,dark);
+    c.text(291,323,"++",cyan,Font::Strong,40);
+    c.text(350,310,"Network diagnostics",ink,Font::Strong,550);
+    c.text(350,340,"Local IPv4, DNS, TCP and verified HTTPS",muted,Font::Small,570);
+    c.text(1037,326,"Open diagnostics",cyan,Font::Small,175);c.text(1224,322,">",cyan,Font::Strong,24);
     struct Tile {const char* title;const char* icon;const char* desc;std::string status;unsigned accent;};
     const Tile tiles[]={
-        {"Terminal",">_","Local commands, network and TLS checks","Open terminal",cyan},
+        {"Terminal",">_","Local commands and diagnostic output","Open terminal",cyan},
         {"Connection profiles","[]","Organize service and environment labels",std::to_string(state.profiles)+(state.profile_writable?" saved  /  Edit profiles":" saved  /  Read-only"),green},
         {"CLI library","::","AWS, Azure, OpenShift and Kubernetes","9 offline command references",0xb2a5ff},
         {"SSH identity","<>","Check a trusted host-key fingerprint",state.ssh_ready?"Backend ready  /  No authentication":"Backend unavailable",amber}
     };
     for(int i=0;i<4;++i) {
-        int x=268+(i%2)*500,y=302+(i/2)*164;
-        focus(c,x,y,488,150,i==selected);
+        int x=268+(i%2)*500,y=384+(i/2)*122;
+        focus(c,x,y,488,110,i+1==selected);
         const auto& t=tiles[i];
-        c.round_rect(x+17,y+17,54,49,10,dark);
-        c.text(x+26,y+26,t.icon,t.accent,Font::Strong,37);
-        c.text(x+85,y+19,t.title,ink,Font::Strong,380);
-        c.text(x+85,y+48,t.desc,muted,Font::Small,380);
-        c.rect(x+18,y+92,452,1,line);
-        c.text(x+18,y+110,t.status,t.accent,Font::Small,410);
-        c.text(x+450,y+108,">",i==selected?cyan:subdued,Font::Strong,24);
+        c.round_rect(x+15,y+12,48,48,10,dark);
+        c.text(x+22,y+21,t.icon,t.accent,Font::Strong,37);
+        c.text(x+77,y+10,t.title,ink,Font::Strong,390);
+        c.text(x+77,y+39,t.desc,muted,Font::Small,392);
+        c.rect(x+15,y+72,456,1,line);
+        c.text(x+15,y+81,t.status,t.accent,Font::Small,430);
+        c.text(x+450,y+79,">",i+1==selected?cyan:subdued,Font::Strong,24);
     }
     hints(c,{{"D-pad","Navigate"},{ "A","Open"},{ "Touch","Select a section"},{"+","Exit"}});
+}
+void draw_diagnostics(Canvas& c,bool socket_ready,bool https_ready,const std::string& local,const DiagnosticSnapshot& r) {
+    shell(c,Screen::Diagnostics);
+    section(c,"Network diagnostics","Explicit checks against a fixed HTTPS endpoint");
+    block(c,268,182,488,81);block(c,768,182,488,81);
+    c.text(285,194,"LOCAL NETWORK",muted,Font::Small,450);
+    c.text(285,223,socket_ready?local:"Socket service unavailable",socket_ready?ink:red,Font::Body,450);
+    c.text(785,194,"HTTPS TARGET",muted,Font::Small,450);
+    c.text(785,223,https_ready?"https://example.com/":"HTTPS backend unavailable",https_ready?ink:red,Font::Mono,450);
+    const std::string labels[]={"DNS lookup","TCP connect","TLS handshake","HTTP response"};
+    const long times[]={r.dns_ms,r.tcp_ms,r.tls_ms,r.total_ms};
+    for(int i=0;i<4;++i) {
+        const int x=268+i*248;
+        block(c,x,276,244,115);
+        c.text(x+15,289,labels[i],muted,Font::Small,214);
+        std::string value=times[i]>=0?std::to_string(times[i])+" ms":"--";
+        if(i==3) value=r.http_status>0?std::to_string(r.http_status):"--";
+        c.text(x+15,316,value,times[i]>=0?ink:muted,Font::Heading,214);
+        std::string sub=i==3?"Status code":times[i]>=0?"Elapsed from start":"Not measured";
+        if(i==2&&r.state==CheckState::Complete)sub="Certificate verified";
+        c.text(x+15,359,sub,i==2&&r.state==CheckState::Complete?green:muted,Font::Small,214);
+    }
+    const bool success=r.state==CheckState::Complete, busy=r.state==CheckState::Running;
+    const bool bad=r.state==CheckState::Failed||r.state==CheckState::Unavailable;
+    block(c,268,405,988,226);
+    c.text(285,419,"HTTPS result",ink,Font::Strong,428);
+    const unsigned color=success?green:bad?red:busy?cyan:muted;
+    const unsigned fill=success?0x203b39:bad?0x422a32:raised;
+    const std::string phase=r.phase.empty()?"Not started":r.phase;
+    badge(c,1232-c.measure(phase,Font::Small)-24,418,phase,color,fill);
+    c.text(285,461,r.message.empty()?"Press A to run the check. No traffic is sent automatically.":r.message,ink,Font::Body,950);
+    c.rect(285,496,954,1,line);
+    c.text(285,510,"Total elapsed",muted,Font::Small,290);
+    c.text(285,535,r.total_ms>=0?std::to_string(r.total_ms)+" ms":"--",ink,Font::Strong,290);
+    c.text(605,510,"TLS verification",muted,Font::Small,290);
+    c.text(605,535,success?"Verified":"Not confirmed",success?green:muted,Font::Strong,290);
+    c.text(925,510,"curl result",muted,Font::Small,290);
+    c.text(925,535,r.curl_code>=0?std::to_string(r.curl_code):"--",ink,Font::Strong,290);
+    c.text(285,590,"HEAD only / no redirects / certificate and hostname checks required",muted,Font::Small,950);
+    if(busy) hints(c,{{"B","Cancel check"},{"+","Exit"}});
+    else hints(c,{{"A","Run HTTPS check"},{"Y","Refresh local IPv4"},{"B","Back"},{"+","Exit"}});
 }
 void draw_terminal(Canvas& c,size_t selected,const std::string& status,const std::deque<Entry>& log,int scroll,const std::string& context) {
     shell(c,Screen::Terminal);section(c,"Terminal",context.empty()?"Local diagnostic session":context);

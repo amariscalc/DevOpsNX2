@@ -1,6 +1,6 @@
 # DevOpsNX2
 
-**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.0.9 source preview
+**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.1.0 source preview
 
 DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. This release establishes the UI, local command dispatcher, network diagnostics and future cloud-provider boundaries. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
@@ -8,11 +8,17 @@ DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu enviro
 
 These screenshots are desktop renders produced by the same C++ framebuffer renderer used on the console. They show fictional profile names, addresses and fingerprints and do not represent a physical Nintendo Switch 2 run or an authenticated cloud session. Result screenshots illustrate states that were also independently tested with the desktop loopback fixture.
 
-<img src="docs/screenshots/dashboard.png" width="1000" alt="Workspace dashboard with four tool cards and local readiness indicators">
+<img src="docs/screenshots/dashboard.png" width="1000" alt="Workspace dashboard with five tools and local readiness indicators">
 
 | Terminal | First launch with unavailable services (illustrative) |
 | --- | --- |
 | <img src="docs/screenshots/terminal.png" width="640" alt="Native terminal with a local profile context and redesigned sidebar"> | <img src="docs/screenshots/dashboard-first-run.png" width="640" alt="Dashboard with no selected profile and unavailable backends"> |
+
+<img src="docs/screenshots/diagnostics.png" width="1000" alt="Network diagnostics center before any request">
+
+| Illustrative verified HTTPS | Illustrative certificate failure |
+| --- | --- |
+| <img src="docs/screenshots/diagnostics-success.png" width="640" alt="Illustrative successful HTTPS timings and status"> | <img src="docs/screenshots/diagnostics-failure.png" width="640" alt="Illustrative TLS verification failure with unavailable metrics"> |
 
 | Connection profiles | Profile editor |
 | --- | --- |
@@ -32,7 +38,19 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | --- | --- |
 | <img src="docs/screenshots/catalog-aws.png" width="640" alt="Offline AWS CLI command reference with illustrative output"> | <img src="docs/screenshots/catalog-openshift.png" width="640" alt="Offline OpenShift CLI command reference"> |
 
-## New in 0.0.9 — provider profile browser
+## New in 0.1.0 — network diagnostics center
+
+- Dedicated native Network diagnostics screen accessible from the dashboard, sidebar or the `diagnostics` terminal command.
+- Refresh the local IPv4 through the platform network information service with Y. Press A to explicitly start a verified HTTPS HEAD request to the fixed public endpoint `https://example.com/`. B cancels an active check or returns to the originating view.
+- Structured diagnostic state shared with the existing terminal probe: idle, running, completed, failed, cancelled and unavailable. It preserves the final observation even after curl handles are cleaned up.
+- DNS, TCP and TLS cards show cumulative elapsed milliseconds from the request start when reported by curl; the HTTP card shows the actual response code. Missing timings are shown as dashes, not invented measurements.
+- The result panel shows total elapsed time, curl result code and certificate/hostname verification status. HTTP response status is not a test of cloud authentication, and a non-2xx response does not imply TLS failed.
+- The graphical check requires asynchronous DNS; builds without it fail closed and the existing explicit `tls sync` command remains the separate blocking fallback. No checks are started automatically, no arbitrary hosts or credentials are accepted.
+- Added three reproducible screenshots (idle, illustrative success, illustrative certificate failure), expanded lifecycle tests, and a five-tool dashboard with six-view sidebar.
+
+The graphics show sample results only. Offline tests exercise initialization, cancellation and reset without contacting the endpoint; the actual Switch 2 TLS handshake is still unverified.
+
+## Changes in 0.0.9 — provider profile browser
 
 - Redesigned profile browser with six service tabs, provider-specific color accents and original text-based icons for SSH, AWS, Azure, OpenShift and Kubernetes.
 - L/R switches filters; Up/Down navigates a paginated list of up to four visible profile cards. Touch can select a filter or a row when SDL supplies finger events.
@@ -132,7 +150,7 @@ Linux or WSL2, Docker, and a working local `ounce-devkit` image are required. Th
 ```bash
 git clone https://github.com/amariscalc/DevOpsNX2.git
 cd DevOpsNX2
-bash switch2.sh 2>&1 | tee build-009.log
+bash switch2.sh 2>&1 | tee build-010.log
 ```
 
 The script installs `switch-libssh2` when needed. If the optional portlib is incompatible with your SDK, build without SSH using `ENABLE_SSH=0 bash switch2.sh`. Other features remain available.
@@ -149,12 +167,23 @@ Copy `dist/switch/DevOpsNX2/DevOpsNX2.nro` to `sdmc:/switch/DevOpsNX2/DevOpsNX2.
 
 | Input | Action |
 | --- | --- |
-| D-pad | Move between four tool cards |
+| D-pad | Move between five tool cards |
 | A | Open selected tool |
 | Tap card (experimental) | Open that tool |
 | + | Exit normally |
 
 The overview displays current initialization and local profile metadata only. An explicit terminal diagnostic or SSH identity check is required to test the corresponding transport.
+
+### Network diagnostics
+
+| Input | Action |
+| --- | --- |
+| A | Start the fixed, verified HTTPS check |
+| Y | Refresh local IPv4 information |
+| B | Cancel active check, otherwise return |
+| + | Exit normally |
+
+The last observation is shared with the terminal in memory. Graphical HTTPS checks are asynchronous only; use the explicit terminal fallback only if you accept synchronous DNS blocking.
 
 ### Terminal
 
@@ -179,6 +208,7 @@ The overview displays current initialization and local profile metadata only. An
 | `help` | Display supported commands |
 | `version` | Display version |
 | `net` | Display local IPv4 or an unavailable message |
+| `diagnostics` | Open graphical network diagnostics |
 | `tls` | Check DNS/TCP/verified HTTPS to the fixed public endpoint with async DNS |
 | `tls sync` | Allow blocking DNS fallback explicitly |
 | `status` | Display runtime and TLS backend capabilities |
@@ -238,6 +268,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv`. It stores only the na
 - `src/core.cpp`: exact-match command dispatcher, independent of platform and networking.
 - `src/providers.cpp`: provider descriptions and extension points.
 - `src/diagnostics.cpp`: local network and fixed HTTPS checks.
+- `src/diagnostic_state.hpp`: platform-independent diagnostic snapshot used by the terminal probe and graphical renderer.
 - `src/catalog.cpp`: local command reference data and exact-match lookup.
 - `src/ssh_probe.cpp`: manual SSH handshake and strict host-key verification.
 - `src/profiles.cpp`: local validated profile storage and independently testable filtered profile navigation.
@@ -260,7 +291,7 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 23 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks and the framebuffer/navigation tests also pass. Recreate the twelve README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
+The 24 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks and the framebuffer/navigation tests also pass. Recreate the fifteen README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
 
 ```bash
 bash tests/ssh_integration.sh

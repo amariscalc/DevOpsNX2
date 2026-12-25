@@ -9,11 +9,12 @@ int main(int argc,char** argv) {
     check(curl_global_init(CURL_GLOBAL_DEFAULT)==CURLE_OK);
     {
         TlsProbe p; Lines output;
-        check(!p.active());
+        check(!p.active() && p.snapshot().state==CheckState::Idle);
         check(!p.tick(output));
         check(!p.cancel(output));
         check(!p.start(nullptr,output));
-        check(!output.empty() && !p.active());
+        check(!output.empty() && !p.active() && p.snapshot().state==CheckState::Unavailable);
+        check(p.snapshot().dns_ms==-1 && p.snapshot().http_status==0);
         auto* file=std::fopen(argv[1],"wb"); check(file!=nullptr); std::fclose(file);
         check(!p.start(argv[1],output));
         check(output[0].find("empty")!=std::string::npos);
@@ -22,15 +23,18 @@ int main(int argc,char** argv) {
         auto* info=curl_version_info(CURLVERSION_NOW);
         if(info && (info->features&CURL_VERSION_SSL) && (info->features&CURL_VERSION_ASYNCHDNS)) {
             check(p.start(argv[1],output));
-            check(p.active());
+            check(p.active() && p.snapshot().state==CheckState::Running);
             check(!p.start(argv[1],output));
-            check(p.active());
+            check(p.active() && p.snapshot().state==CheckState::Running);
             check(p.cancel(output));
             check(!p.active() && output[0].find("cancelled")!=std::string::npos);
-            check(p.start(argv[1],output)); check(p.cancel(output));
+            check(p.snapshot().state==CheckState::Cancelled && p.snapshot().http_status==0);
+            check(p.start(argv[1],output)); check(p.snapshot().state==CheckState::Running && p.snapshot().curl_code==-1); check(p.cancel(output));
         } else {
             check(!p.start(argv[1],output)); check(!p.active());
         }
+        p.unavailable("Fixture unavailable");
+        check(p.snapshot().state==CheckState::Unavailable && p.snapshot().message=="Fixture unavailable");
         check(!runtime_status().empty());
         std::remove(argv[1]);
     }

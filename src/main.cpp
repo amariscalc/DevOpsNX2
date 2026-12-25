@@ -72,13 +72,14 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.0.9",green);
+    add("DevOpsNX2 0.1.0",green);
     add("Native Switch 2 terminal / diagnostic preview");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
     add("Type help or select a command with L/R.");
     size_t selected=0; bool running=true;
-    bool dashboard_screen=true,return_home=false;
+    bool dashboard_screen=true,return_home=false,diagnostics_screen=false;
+    std::string local_ip="Not checked (Y to refresh)";
     int dashboard_selected=0;
     devops::TlsProbe probe;
     SshProbe ssh;
@@ -131,6 +132,13 @@ int main() {
         size_t index=it==values.end()?0:size_t(it-values.begin());
         current=values[(index+values.size()+(direction>0?1:values.size()-1))%values.size()];
     };
+    auto open_diagnostics=[&]() {
+        return_home=dashboard_screen; dashboard_screen=false; diagnostics_screen=true;
+    };
+    auto start_tls=[&](Lines& lines,bool sync) {
+        if(curl_ok&&romfs) probe.start("romfs:/ca-bundle.pem",lines,sync);
+        else { probe.unavailable("Socket, curl or ROMFS initialization failed."); lines={probe.snapshot().message}; }
+    };
     auto run=[&](const std::string& cmd) {
         auto reply=devops::dispatch(cmd);
         // Do not echo arbitrary input; credentials accidentally entered are not retained.
@@ -138,6 +146,7 @@ int main() {
         else add("nx2> [command submitted]",green);
         if(reply.action==devops::Action::Clear) { loglines.clear(); scroll=0; }
         if(reply.action==devops::Action::Exit) running=false;
+        if(reply.action==devops::Action::Diagnostics) open_diagnostics();
         if(reply.action==devops::Action::Profiles) open_profiles();
         if(reply.action==devops::Action::Catalog) open_catalog();
         if(reply.action==devops::Action::SSHCheck) open_ssh();
@@ -150,8 +159,7 @@ int main() {
             else reply.lines.push_back("curl initialization: failed or unavailable");
         }
         if(reply.action==devops::Action::TLS || reply.action==devops::Action::TLSSync) {
-            if(curl_ok && romfs) probe.start("romfs:/ca-bundle.pem",reply.lines,reply.action==devops::Action::TLSSync);
-            else reply.lines={"TLS unavailable (socket, curl or ROMFS initialization failed)."};
+            start_tls(reply.lines,reply.action==devops::Action::TLSSync);
         }
         for(const auto& line:reply.lines) add(line);
     };
@@ -168,10 +176,11 @@ int main() {
         } else draw_terminal(canvas,selected,probe.active()?probe.phase():(network?"SOCKET READY":"OFFLINE"),loglines,scroll,active.empty()?"":"PROFILE: "+active);
     };
     auto open_tool=[&](int tool) {
-        if(tool==0) dashboard_screen=false;
-        else if(tool==1) open_profiles();
-        else if(tool==2) open_catalog();
-        else if(tool==3) open_ssh();
+        if(tool==0) open_diagnostics();
+        else if(tool==1) dashboard_screen=false;
+        else if(tool==2) open_profiles();
+        else if(tool==3) open_catalog();
+        else if(tool==4) open_ssh();
     };
     while(running && appletMainLoop()) {
         int touch_nav=-1,touch_card=-1,touch_filter=-1,touch_row=-1;
@@ -189,10 +198,10 @@ int main() {
         padUpdate(&pad); auto buttons=padGetButtonsDown(&pad);
         if(buttons&HidNpadButton_Plus) break;
         if(!running) break;
-        const int current=dashboard_screen?0:profile_screen?2:catalog_screen?3:ssh_screen?4:1;
+        const int current=dashboard_screen?0:diagnostics_screen?1:profile_screen?3:catalog_screen?4:ssh_screen?5:2;
         if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !probe.active() && !ssh.active()) {
             if(ssh_screen) { ssh_ip.clear(); ssh_pin.clear(); ssh_result.clear(); ssh.clear_result(); }
-            profile_screen=catalog_screen=ssh_screen=false;
+            profile_screen=catalog_screen=ssh_screen=diagnostics_screen=false;
             if(touch_nav==0) dashboard_screen=true;
             else open_tool(touch_nav-1);
             buttons=0; // A simultaneous controller input must not act in the new screen.
@@ -205,6 +214,24 @@ int main() {
             else if(buttons&HidNpadButton_A) open_tool(dashboard_selected);
             if(dashboard_screen) { draw_base(); present(); }
             SDL_Delay(16); continue;
+        }
+        if(diagnostics_screen) {
+            Lines lines;
+            if(buttons&HidNpadButton_B) {
+                if(!probe.cancel(lines)) { diagnostics_screen=false; dashboard_screen=return_home; }
+            } else if(!probe.active()) {
+                if(buttons&HidNpadButton_Y) {
+                    const auto network_lines=network?network_status():Lines{"Socket service unavailable."};
+                    local_ip=network_lines.empty()?"Local IPv4 unavailable":network_lines.front();
+                    for(const auto& line:network_lines) add(line);
+                } else if(buttons&HidNpadButton_A) start_tls(lines,false);
+            }
+            for(const auto& line:lines) add(line);
+            Lines result;
+            if(probe.tick(result)) for(const auto& line:result) add(line);
+            if(diagnostics_screen) draw_diagnostics(canvas,network,curl_ok&&romfs,local_ip,probe.snapshot());
+            else draw_base();
+            present(); SDL_Delay(16); continue;
         }
         if(catalog_screen) {
             const auto& groups=command_catalog();
@@ -315,14 +342,15 @@ int main() {
         }
         if(buttons&HidNpadButton_Y) run("clear");
         if(buttons&HidNpadButton_A) run(devops::shortcuts[selected]);
-        if(running && !ssh_screen && !profile_screen && !catalog_screen && (buttons&HidNpadButton_X)) {
+        if(running && !ssh_screen && !profile_screen && !catalog_screen && !diagnostics_screen && (buttons&HidNpadButton_X)) {
             if(probe.active()) add("Cancel or finish HTTPS before opening the keyboard.",muted);
             else { std::string command; if(keyboard(command)) run(command); }
         }
         devops::Lines result;
         if(running && probe.tick(result)) for(const auto& line:result) add(line);
         if(running) {
-            if(catalog_screen) draw_catalog(canvas,catalog_group,catalog_selected);
+            if(diagnostics_screen) draw_diagnostics(canvas,network,curl_ok&&romfs,local_ip,probe.snapshot());
+            else if(catalog_screen) draw_catalog(canvas,catalog_group,catalog_selected);
             else if(ssh_screen) draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.active()?ssh.phase():ssh.outcome(),ssh_result,ssh_available,ssh.elapsed_ms());
             else if(profile_screen) draw_profiles(canvas,profiles,profile_browser,active,notice,editing,draft,field,deleting);
             else draw_base();

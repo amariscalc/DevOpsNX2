@@ -1,5 +1,6 @@
 #pragma once
 #include "core.hpp"
+#include "diagnostic_state.hpp"
 #include <curl/curl.h>
 namespace devops {
 Lines network_status();
@@ -16,12 +17,16 @@ public:
     bool tick(Lines& output);
     bool cancel(Lines& output);
     std::string phase() const;
+    const DiagnosticSnapshot& snapshot() const { return snapshot_; }
+    void unavailable(const std::string& message);
 private:
     CURL* easy_ = nullptr;
     CURLM* multi_ = nullptr;
     bool attached_ = false, active_ = false;
     char error_[CURL_ERROR_SIZE]{};
+    DiagnosticSnapshot snapshot_;
     void reset();
+    void sample();
     Lines finish(CURLcode result) const;
 };
 }
