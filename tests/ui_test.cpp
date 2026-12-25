@@ -39,6 +39,7 @@ int main() {
     draw_actions(c,"demo-owner/demo-repo",GitHubState{},0);
     GitHubState gh;gh.complete=true;gh.workflows.total="1";gh.workflows.items.push_back({"Demo build","main","1","push","completed","success","2024-01-01T12:00:00Z","2024-01-01T12:05:00Z","123456789"});
     draw_actions(c,"demo-owner/demo-repo",gh,0);draw_actions(c,"demo-owner/demo-repo",gh,99);
+    draw_actions(c,"demo-owner/demo-repo",gh,0,"Public / no token",RunFilter::NeedsReview);
     GitHubState jobs; jobs.complete=true;jobs.jobs.total="1";
     jobs.jobs.items.push_back({"Build","completed","success","2024-01-01T12:00:00Z","2024-01-01T12:05:00Z",{{"Compile","1","completed","success","2024-01-01T12:00:00Z","2024-01-01T12:05:00Z"}}});
     draw_jobs(c,"demo-owner/demo-repo",gh.workflows.items.front(),jobs,0,0);

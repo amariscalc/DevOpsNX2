@@ -126,7 +126,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.2.3",green);
+    add("DevOpsNX2 0.2.4",green);
     add("Native Switch 2 DevOps workspace");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -160,11 +160,11 @@ int main() {
     };
     std::string repo_target;
     GitHubView github_view=GitHubView::Repository;
-    size_t workflow_selected=0;
+    size_t workflow_selected=0;RunFilter workflow_filter=RunFilter::All;
     auto open_github=[&](GitHubView view=GitHubView::Repository){
         if(probe.active()) {add("Cancel or finish HTTPS before opening GitHub.",muted);return;}
         return_home=dashboard_screen;dashboard_screen=false;github_screen=true;
-        github_view=view;github.clear();workflow_selected=0;jobs_screen=false;job_lookup.clear();github_session.clear();auth_notice.clear();
+        github_view=view;github.clear();workflow_selected=0;workflow_filter=RunFilter::All;jobs_screen=false;job_lookup.clear();github_session.clear();auth_notice.clear();
     };
     bool ssh_screen=false;
     int ssh_field=0;
@@ -257,8 +257,9 @@ int main() {
     };
     auto draw_git=[&]() {
         const std::string access=auth_notice.empty()?(github_session.active()?"Token loaded / RAM only":"Public / no token"):auth_notice;
-        if(jobs_screen&&workflow_selected<github.state().workflows.items.size())draw_jobs(canvas,repo_target,github.state().workflows.items[workflow_selected],job_lookup.state(),job_selected,step_selected,access);
-        else if(github_view==GitHubView::Actions)draw_actions(canvas,repo_target,github.state(),workflow_selected,access);
+        const auto visible=visible_run_indices(github.state(),workflow_filter);
+        if(jobs_screen&&workflow_selected<visible.size())draw_jobs(canvas,repo_target,github.state().workflows.items[visible[workflow_selected]],job_lookup.state(),job_selected,step_selected,access);
+        else if(github_view==GitHubView::Actions)draw_actions(canvas,repo_target,github.state(),workflow_selected,access,workflow_filter);
         else draw_github(canvas,repo_target,github.state(),access);
     };
     auto draw_base=[&]() {
@@ -487,7 +488,8 @@ int main() {
         if(github_screen) {
             if(jobs_screen){
                 const auto& runs=github.state().workflows.items;
-                if(workflow_selected>=runs.size()){jobs_screen=false;job_lookup.cancel();job_lookup.clear();}
+                const auto visible=visible_run_indices(github.state(),workflow_filter);
+                if(workflow_selected>=visible.size()){jobs_screen=false;job_lookup.cancel();job_lookup.clear();}
                 else if(buttons&HidNpadButton_B){
                     if(job_lookup.active())job_lookup.cancel();
                     else{jobs_screen=false;job_lookup.clear();}
@@ -495,7 +497,7 @@ int main() {
                     const auto& jobs=job_lookup.state().jobs.items;
                     if(buttons&HidNpadButton_A){
                         job_selected=step_selected=0;
-                        job_lookup.start(repo_target,curl_ok&&romfs?"romfs:/ca-bundle.pem":nullptr,GitHubView::Jobs,runs[workflow_selected].id,&github_session);
+                        job_lookup.start(repo_target,curl_ok&&romfs?"romfs:/ca-bundle.pem":nullptr,GitHubView::Jobs,runs[visible[workflow_selected]].id,&github_session);
                     }else if(!jobs.empty()){
                         if((buttons&HidNpadButton_L)&&job_selected>0){--job_selected;step_selected=0;}
                         if((buttons&HidNpadButton_R)&&job_selected+1<jobs.size()){++job_selected;step_selected=0;}
@@ -513,10 +515,10 @@ int main() {
             }else if(!github.active()){
                 if(buttons&HidNpadButton_X){std::string value;if(keyboard(value,"GitHub owner/repository (no secrets)",140)){
                     github.clear();job_lookup.clear();github_session.clear();auth_notice.clear();
-                    repo_target=valid_repo_target(value)?value:std::string{};workflow_selected=0;
+                    repo_target=valid_repo_target(value)?value:std::string{};workflow_selected=0;workflow_filter=RunFilter::All;
                 }}
                 else if(buttons&HidNpadButton_ZL){
-                    github.clear();job_lookup.clear();workflow_selected=0;
+                    github.clear();job_lookup.clear();workflow_selected=0;workflow_filter=RunFilter::All;
                     if(github_session.active()){github_session.clear();auth_notice="Token removed / public mode";}
                     else if(!valid_repo_target(repo_target))auth_notice="Set repository with X first";
                     else if(read_github_token(github_session,repo_target))auth_notice="Token loaded / not verified";
@@ -524,15 +526,19 @@ int main() {
                 }
                 else if(buttons&HidNpadButton_Y){
                     github_view=github_view==GitHubView::Actions?GitHubView::Repository:GitHubView::Actions;
-                    github.clear();workflow_selected=0;
+                    github.clear();workflow_selected=0;workflow_filter=RunFilter::All;
                 }else if(buttons&HidNpadButton_A){workflow_selected=0;auth_notice.clear();github.start(repo_target,curl_ok&&romfs?"romfs:/ca-bundle.pem":nullptr,github_view,{},&github_session);}
                 else if(github_view==GitHubView::Actions){
                     const auto& runs=github.state().workflows.items;
-                    if((buttons&HidNpadButton_ZR)&&workflow_selected<runs.size()){
-                        jobs_screen=true;job_selected=step_selected=0;
-                        job_lookup.start(repo_target,curl_ok&&romfs?"romfs:/ca-bundle.pem":nullptr,GitHubView::Jobs,runs[workflow_selected].id,&github_session);
+                    if(buttons&(HidNpadButton_L|HidNpadButton_R)){
+                        workflow_filter=static_cast<RunFilter>((size_t(workflow_filter)+(buttons&HidNpadButton_R?1:run_filter_count-1))%run_filter_count);workflow_selected=0;
                     }
-                    const size_t count=github.state().workflows.items.size();
+                    const auto visible=visible_run_indices(github.state(),workflow_filter);
+                    if((buttons&HidNpadButton_ZR)&&workflow_selected<visible.size()){
+                        jobs_screen=true;job_selected=step_selected=0;
+                        job_lookup.start(repo_target,curl_ok&&romfs?"romfs:/ca-bundle.pem":nullptr,GitHubView::Jobs,runs[visible[workflow_selected]].id,&github_session);
+                    }
+                    const size_t count=visible.size();
                     if(!jobs_screen&&(buttons&HidNpadButton_Up)&&workflow_selected>0)--workflow_selected;
                     if(!jobs_screen&&(buttons&HidNpadButton_Down)&&workflow_selected+1<count)++workflow_selected;
                 }

@@ -115,11 +115,15 @@ The converter does not contact a server or read kubeconfig. It rejects Secret in
 | --- | --- |
 | <img src="docs/screenshots/github-result.png" width="640" alt="Example repository metadata"> | <img src="docs/screenshots/actions-result.png" width="640" alt="Example workflow run result"> |
 
+| Needs-review run filter | Job and step progress |
+| --- | --- |
+| <img src="docs/screenshots/actions-filter.png" width="640" alt="Illustrative needs-review filter"> | <img src="docs/screenshots/jobs-progress.png" width="640" alt="Illustrative in-progress job and step counts"> |
+
 <img src="docs/screenshots/jobs-result.png" width="1000" alt="Illustrative workflow job and step detail">
 
 Open GitHub (dashboard X or `github`). X selects an exact owner/repository, A explicitly fetches metadata, Y switches to Actions. Public access is default; ZL enters/removes a short-lived repository-scoped [fine-grained token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) with read-only Metadata and Actions permissions when the user has authorized private access. The fixed HTTPS GitHub API host is used with no redirects or stored credentials. Editing target or leaving the view removes the token and cached data.
 
-The Actions view displays up to five recent runs (first page), selected run status, UTC timing and estimated duration. ZR requests jobs for the selected run (first five jobs, latest attempt); L/R cycles jobs and Up/Down selects steps. A refreshes, B cancels or returns. No logs, artifacts, dispatch, reruns, remote cancellation or writes are implemented. Timing is illustrative, not billable duration.
+The Actions view displays up to five recent runs (first page), selected run status, UTC timing and estimated duration. L/R cycles local filters (All, Success, Active, Needs review, Other), with counts covering only the loaded page. Needs review includes failed, timed-out, action-required, startup-failure and stale completed runs; other or unknown statuses remain visible in Other/All. Up/Down selects a visible run; ZR requests jobs for that exact run (first five jobs, latest attempt). In jobs, L/R cycles jobs and Up/Down selects steps; the progress bar shows server-reported counts of completed steps, including failed and skipped steps, not estimated time or workflow-wide completion. A refreshes, B cancels or returns. No logs, artifacts, dispatch, reruns, remote cancellation or writes are implemented. Timing is illustrative, not billable duration.
 
 ## Diagnostics and SSH
 
@@ -296,7 +300,7 @@ bash tools/screenshots.sh
 python3 tools/check_nro.py dist/switch/DevOpsNX2/DevOpsNX2.nro
 ```
 
-Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
+Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, run filters and completed-step counts, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
 
 Optional isolated OpenSSH handshake test (OpenSSH server, ssh-keygen, Python 3 and host libssh2 required):
 

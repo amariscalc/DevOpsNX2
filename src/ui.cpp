@@ -77,7 +77,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
     c.text(887,32,"@amariscalc",cyan,Font::Body,155);
-    badge(c,1058,25,"v0.2.3",ink,raised);
+    badge(c,1058,25,"v0.2.4",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters"};
@@ -469,87 +469,127 @@ void draw_github(Canvas& c,const std::string& target,const GitHubState& state,co
     if(state.busy)hints(c,{{"B","Cancel"},{"+","Exit"}});
     else hints(c,{{"X","Edit repository"},{"A","Fetch metadata"},{"ZL","Token"},{"Y","Actions"},{"B","Back"},{"+","Exit"}});
 }
-void draw_actions(Canvas& c,const std::string& target,const GitHubState& state,size_t selected,const std::string& access) {
+namespace {
+unsigned ci_color(const std::string& value){
+    if(value=="success")return green;
+    if(value=="failure"||value=="timed_out"||value=="action_required"||value=="startup_failure"||value=="stale")return red;
+    if(value=="in_progress"||value=="queued"||value=="waiting"||value=="requested"||value=="pending")return amber;
+    return muted;
+}
+std::string ci_display(std::string value){
+    if(value.empty())return "--";
+    for(char& c:value)if(c=='_')c=' ';
+    if(value[0]>='a'&&value[0]<='z')value[0]=char(value[0]-'a'+'A');
+    return value;
+}
+void ci_progress(Canvas& c,int x,int y,int width,const StepProgress& p){
+    c.round_rect(x,y,width,8,4,line);
+    if(!p.total)return;
+    const size_t counts[]={p.success,p.failed,p.other_completed};
+    const unsigned colors[]={green,red,subdued};
+    size_t sum=0;
+    for(int k=0;k<3;++k){
+        int left=int(sum*size_t(width)/p.total);sum+=counts[k];
+        int right=int(sum*size_t(width)/p.total);
+        if(right>left)c.rect(x+left,y,right-left,8,colors[k]);
+    }
+}
+}
+void draw_actions(Canvas& c,const std::string& target,const GitHubState& state,size_t selected,const std::string& access,RunFilter filter) {
     shell(c,Screen::GitHub);
     section(c,"GitHub Actions","Workflow runs / read-only  |  "+access);
-    field(c,268,182,988,"OWNER / REPOSITORY",target.empty()?"Enter owner/repository with X":target,!state.busy,Font::Mono);
-    block(c,268,265,988,75);
-    c.text(285,275,state.complete?"LATEST RUNS  /  "+std::to_string(state.workflows.items.size())+" of "+state.workflows.total:"REQUEST STATUS",muted,Font::Small,730);
-    c.text(285,302,state.message.empty()?"Press A to fetch workflow runs.":state.message,state.complete?green:ink,Font::Body,950);
-    if(state.status)c.text(1050,275,"HTTP "+std::to_string(state.status),muted,Font::Small,180);
-    const auto& rows=state.workflows.items;
-    block(c,268,351,585,281);block(c,865,351,391,281);
-    c.text(285,362,"WORKFLOW / BRANCH",muted,Font::Small,340);
-    c.text(675,362,"RESULT",muted,Font::Small,155);
-    if(rows.empty())paragraph(c,285,405,550,state.complete?"No workflow runs returned.":"No runs loaded. Fetch up to five recent runs from the GitHub API.",muted,3);
-    auto result=[](const WorkflowRun& r){return r.status=="completed"&&!r.conclusion.empty()?r.conclusion:r.status;};
-    auto color=[](const std::string& s){return s=="success"?green:s=="failure"||s=="timed_out"?red:s=="in_progress"||s=="queued"?amber:muted;};
-    auto display=[](const std::string& s){return s.empty()?std::string("--"):s;};
-    for(size_t i=0;i<rows.size()&&i<github_run_limit;++i){
-        const auto& r=rows[i];int y=390+int(i)*46;
-        focus(c,280,y,561,43,i==selected);
-        c.text(292,y+1,r.name.empty()?"Workflow #"+r.number:r.name,ink,Font::Body,373);
-        c.text(293,y+24,"#"+r.number+" / "+display(r.branch),muted,Font::Small,373);
-        c.text(675,y+9,result(r),color(result(r)),Font::Small,155);
+    field(c,268,175,988,"OWNER / REPOSITORY (X)",target.empty()?"Enter owner/repository":target,false,Font::Mono);
+    const auto visible=visible_run_indices(state,filter);
+    for(size_t k=0;k<run_filter_count;++k){
+        const auto f=static_cast<RunFilter>(k);const bool on=f==filter;int x=268+198*int(k);
+        focus(c,x,255,190,49,on);
+        c.text(x+12,267,run_filter_label(f),on?cyan:muted,Font::Small,145);
+        const auto count=state.complete&&!state.busy?std::to_string(visible_run_indices(state,f).size()):"--";
+        c.text(x+153,267,count,on?cyan:ink,Font::Small,28);
     }
-    c.text(882,362,"SELECTED RUN",muted,Font::Small,350);
-    if(selected<rows.size()){
-        const auto& r=rows[selected];
-        c.text(882,391,"#"+r.number+" / "+r.event,ink,Font::Strong,350);
-        c.text(882,425,"Status: "+r.status,color(result(r)),Font::Body,350);
-        c.text(882,453,"Result: "+display(r.conclusion),color(result(r)),Font::Body,350);
-        c.text(882,483,"Started (UTC)",muted,Font::Small,350);
-        c.text(882,505,display(r.started),ink,Font::Small,350);
-        c.text(882,533,"Last updated (UTC)",muted,Font::Small,350);
-        c.text(882,555,display(r.updated),ink,Font::Small,350);
-        c.text(882,590,"Approx. elapsed: "+workflow_elapsed(r),ink,Font::Body,350);
-    }else paragraph(c,882,398,350,"Select a run with Up / Down to inspect timestamps and its reported outcome.",muted,3);
+    block(c,268,314,988,48);
+    const std::string status=state.complete?std::to_string(visible.size())+" visible / "+std::to_string(state.workflows.items.size())+" loaded of "+state.workflows.total+" reported":state.message.empty()?"Press A to request recent workflow runs.":state.message;
+    c.text(282,327,status,state.complete?green:muted,Font::Small,820);
+    if(state.status)c.text(1115,327,"HTTP "+std::to_string(state.status),muted,Font::Small,130);
+    block(c,268,372,585,260);block(c,865,372,391,260);
+    c.text(285,383,"WORKFLOW / BRANCH",muted,Font::Small,340);
+    c.text(675,383,"RESULT",muted,Font::Small,155);
+    if(visible.empty())paragraph(c,285,430,550,state.complete?(state.workflows.items.empty()?"No workflow runs returned.":"No runs match this filter. Use L/R to show other results."):"No runs loaded. Press A to fetch the latest page.",muted,3);
+    if(!visible.empty())selected=std::min(selected,visible.size()-1);
+    for(size_t n=0;n<visible.size()&&n<github_run_limit;++n){
+        const auto& r=state.workflows.items[visible[n]];int y=410+int(n)*42;
+        focus(c,280,y,561,39,n==selected);
+        const auto result=workflow_outcome(r.status,r.conclusion);
+        c.round_rect(290,y+9,8,20,4,ci_color(result));
+        c.text(308,y+1,r.name.empty()?"Workflow #"+r.number:r.name,ink,Font::Body,350);
+        c.text(309,y+22,"#"+r.number+" / "+(r.branch.empty()?"--":r.branch),muted,Font::Small,350);
+        c.text(675,y+9,ci_display(result),ci_color(result),Font::Small,155);
+    }
+    c.text(882,383,"SELECTED RUN",muted,Font::Small,350);
+    if(selected<visible.size()){
+        const auto& r=state.workflows.items[visible[selected]];
+        const auto result=workflow_outcome(r.status,r.conclusion);
+        c.text(882,410,"#"+r.number+" / "+ci_display(r.event),ink,Font::Strong,350);
+        c.round_rect(882,444,350,34,8,card);
+        c.round_rect(893,456,10,10,5,ci_color(result));
+        c.text(913,450,ci_display(result),ci_color(result),Font::Body,310);
+        c.text(882,490,"Started UTC",muted,Font::Small,350);
+        c.text(882,510,r.started.empty()?"--":r.started,ink,Font::Small,350);
+        c.text(882,534,"Last updated UTC",muted,Font::Small,350);
+        c.text(882,554,r.updated.empty()?"--":r.updated,ink,Font::Small,350);
+        c.text(882,589,"Approx. elapsed: "+workflow_elapsed(r),ink,Font::Body,350);
+    }else paragraph(c,882,424,350,"Select a run to inspect its outcome and timestamps.",muted,3);
     if(state.busy)hints(c,{{"B","Cancel request"},{"+","Exit"}});
-    else hints(c,{{"D-pad","Select"},{"X","Edit repo"},{"A","Refresh"},{"ZR","Jobs"},{"ZL","Token"},{"Y","Repository"},{"B","Back"},{"+","Exit"}});
+    else {hints(c,{{"Up/Down","Select"},{"L/R","Filter"},{"X","Edit repo"},{"A","Refresh"},{"ZR","Jobs"}},649);
+          hints(c,{{"ZL","Token"},{"Y","Repository"},{"B","Back"},{"+","Exit"}},684);}
 }
 void draw_jobs(Canvas& c,const std::string& target,const WorkflowRun& run,const GitHubState& state,size_t job,size_t step,const std::string& access){
     shell(c,Screen::GitHub);
     section(c,"Workflow jobs",target+" / run #"+run.number+" / "+access);
-    block(c,268,182,988,78);
-    c.text(285,194,run.name.empty()?"Workflow #"+run.number:run.name,ink,Font::Strong,690);
-    c.text(285,225,state.message.empty()?"Press A to fetch jobs.":state.message,state.complete?green:muted,Font::Small,950);
-    if(state.status)c.text(1050,194,"HTTP "+std::to_string(state.status),muted,Font::Small,180);
+    block(c,268,175,988,78);
+    c.text(285,186,run.name.empty()?"Workflow #"+run.number:run.name,ink,Font::Strong,690);
+    c.text(285,218,state.message.empty()?"Press A to fetch jobs.":state.message,state.complete?green:muted,Font::Small,800);
+    if(state.status)c.text(1100,186,"HTTP "+std::to_string(state.status),muted,Font::Small,140);
     const auto& jobs=state.jobs.items;
-    auto outcome=[](const std::string& status,const std::string& conclusion){return status=="completed"&&!conclusion.empty()?conclusion:status;};
-    auto color=[](const std::string& s){return s=="success"?green:s=="failure"||s=="timed_out"?red:s=="in_progress"||s=="queued"?amber:muted;};
-    block(c,268,272,379,360);block(c,659,272,597,360);
-    c.text(285,284,state.complete?"JOBS / "+std::to_string(jobs.size())+" of "+state.jobs.total:"JOBS",muted,Font::Small,345);
-    c.text(676,284,"STEPS",muted,Font::Small,550);
+    block(c,268,263,379,369);block(c,659,263,597,369);
+    c.text(285,275,state.complete?"JOBS / "+std::to_string(jobs.size())+" of "+state.jobs.total:"JOBS",muted,Font::Small,345);
+    c.text(676,275,"SELECTED JOB",muted,Font::Small,550);
     if(jobs.empty())paragraph(c,285,322,340,state.complete?"No jobs returned.":"Open a run and fetch its latest-attempt jobs.",muted,4);
+    if(!jobs.empty())job=std::min(job,jobs.size()-1);
     for(size_t i=0;i<jobs.size()&&i<github_job_limit;++i){
-        const auto& item=jobs[i];int y=312+int(i)*48;
+        const auto& item=jobs[i];int y=301+int(i)*48;
         focus(c,280,y,355,44,i==job);
-        c.text(291,y+2,item.name,ink,Font::Body,330);
-        auto result=outcome(item.status,item.conclusion);
-        c.text(291,y+25,result,color(result),Font::Small,330);
+        auto result=workflow_outcome(item.status,item.conclusion);
+        c.round_rect(290,y+10,8,23,4,ci_color(result));
+        c.text(308,y+2,item.name,ink,Font::Body,305);
+        auto p=step_progress(item);
+        c.text(308,y+25,ci_display(result)+(p.total?" / "+std::to_string(p.completed)+"/"+std::to_string(p.total)+" steps":""),ci_color(result),Font::Small,300);
     }
     if(job<jobs.size()){
         const auto& item=jobs[job];
-        c.text(285,566,"Job elapsed: "+completed_elapsed(item.status,item.started,item.completed),ink,Font::Body,345);
-        c.text(285,595,"L / R selects a job",muted,Font::Small,345);
-        c.text(676,311,item.name,ink,Font::Strong,560);
-        const auto& steps=item.steps;
+        c.text(285,553,"Job elapsed: "+completed_elapsed(item.status,item.started,item.completed),ink,Font::Body,345);
+        c.text(285,587,"L / R selects a job",muted,Font::Small,345);
+        c.text(676,300,item.name,ink,Font::Strong,560);
+        const auto& steps=item.steps;const auto p=step_progress(item);
         if(steps.empty())paragraph(c,676,355,550,"No steps reported for this job.",muted,3);
         else{
-            size_t current=std::min(step,steps.size()-1),first=(current/5)*5;
-            c.text(676,342,"STEP / "+std::to_string(current+1)+" of "+std::to_string(steps.size()),muted,Font::Small,365);
-            c.text(1080,342,"ELAPSED",muted,Font::Small,158);
-            for(size_t i=first;i<steps.size()&&i<first+5;++i){
-                const auto& v=steps[i];int y=367+int(i-first)*40;
-                focus(c,670,y,574,37,i==current);
-                auto result=outcome(v.status,v.conclusion);
-                c.text(681,y+7,v.number+". "+v.name,ink,Font::Small,290);
-                c.text(975,y+7,result,color(result),Font::Small,100);
-                c.text(1080,y+7,completed_elapsed(v.status,v.started,v.completed),muted,Font::Small,150);
+            c.text(676,333,std::to_string(p.completed)+" of "+std::to_string(p.total)+" steps completed",ink,Font::Small,550);
+            ci_progress(c,676,357,550,p);
+            c.text(676,370,std::to_string(p.success)+" success / "+std::to_string(p.failed)+" failed / "+std::to_string(p.other_completed)+" other completed",muted,Font::Small,550);
+            size_t current=std::min(step,steps.size()-1),first=(current/4)*4;
+            c.text(676,400,"STEP "+std::to_string(current+1)+" / "+std::to_string(steps.size()),muted,Font::Small,365);
+            c.text(1090,400,"ELAPSED",muted,Font::Small,148);
+            for(size_t i=first;i<steps.size()&&i<first+4;++i){
+                const auto& v=steps[i];int y=425+int(i-first)*36;
+                focus(c,670,y,574,33,i==current);
+                auto result=workflow_outcome(v.status,v.conclusion);
+                c.text(681,y+6,v.number+". "+v.name,ink,Font::Small,275);
+                c.text(958,y+6,ci_display(result),ci_color(result),Font::Small,128);
+                c.text(1090,y+6,completed_elapsed(v.status,v.started,v.completed),muted,Font::Small,140);
             }
             const auto& v=steps[current];
-            c.text(676,578,"Started UTC: "+(v.started.empty()?std::string("--"):v.started),muted,Font::Small,550);
-            c.text(676,601,"Ended UTC: "+(v.completed.empty()?std::string("--"):v.completed),muted,Font::Small,550);
+            c.text(676,579,"Started UTC: "+(v.started.empty()?std::string("--"):v.started),muted,Font::Small,550);
+            c.text(676,602,"Ended UTC: "+(v.completed.empty()?std::string("--"):v.completed),muted,Font::Small,550);
         }
     }else paragraph(c,676,325,550,"Select a job to inspect its steps, outcome and timestamps.",muted,3);
     if(state.busy)hints(c,{{"B","Cancel request"},{"+","Exit"}});

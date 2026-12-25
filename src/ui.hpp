@@ -43,7 +43,7 @@ void draw_cluster_live(Canvas&,const std::string&,const LiveQuery&,const LiveSta
 void draw_cluster_access(Canvas&,const std::string& endpoint,const AccessQuery&,bool token,const ClusterAccessState&);
 void draw_cluster(Canvas&,const ClusterBrowser&,const std::string& notice);
 void draw_github(Canvas&,const std::string&,const GitHubState&,const std::string& access="Public / no token");
-void draw_actions(Canvas&,const std::string&,const GitHubState&,size_t selected,const std::string& access="Public / no token");
+void draw_actions(Canvas&,const std::string&,const GitHubState&,size_t selected,const std::string& access="Public / no token",RunFilter filter=RunFilter::All);
 void draw_jobs(Canvas&,const std::string& target,const WorkflowRun&,const GitHubState&,size_t job,size_t step,const std::string& access="Public / no token");
 void draw_diagnostics(Canvas&,bool socket_ready,bool https_ready,const std::string& local,const DiagnosticSnapshot&);
 void draw_dashboard(Canvas&,int selected,const DashboardState& state);

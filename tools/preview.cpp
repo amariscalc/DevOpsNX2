@@ -125,6 +125,8 @@ int main(int argc,char** argv) {
     if(!save(c,base+"/actions-result.ppm"))return 1;
     draw_actions(c,"demo-owner/demo-repo",actions,2);
     if(!save(c,base+"/actions-failure.ppm"))return 1;
+    draw_actions(c,"demo-owner/demo-repo",actions,0,"Public / no token",RunFilter::NeedsReview);
+    if(!save(c,base+"/actions-filter.ppm"))return 1;
     GitHubState jobs;
     draw_jobs(c,"demo-owner/demo-repo",actions.workflows.items[2],jobs,0,0);
     if(!save(c,base+"/jobs.ppm"))return 1;
@@ -146,6 +148,13 @@ int main(int argc,char** argv) {
     if(!save(c,base+"/jobs-result.ppm"))return 1;
     draw_jobs(c,"demo-owner/demo-repo",actions.workflows.items[2],jobs,1,1);
     if(!save(c,base+"/jobs-failure.ppm"))return 1;
+    jobs.jobs.items[0].status="in_progress";jobs.jobs.items[0].conclusion="";
+    for(size_t n=2;n<jobs.jobs.items[0].steps.size();++n){
+        auto& step=jobs.jobs.items[0].steps[n];step.status=n==2?"in_progress":"queued";step.conclusion="";step.completed="";
+        if(n>2)step.started="";
+    }
+    draw_jobs(c,"demo-owner/demo-repo",actions.workflows.items[1],jobs,0,2);
+    if(!save(c,base+"/jobs-progress.ppm"))return 1;
     DiagnosticSnapshot diag;
     draw_diagnostics(c,true,true,"Not checked (Y to refresh)",diag);
     if(!save(c,base+"/diagnostics.ppm")) return 1;
@@ -156,7 +165,7 @@ int main(int argc,char** argv) {
     diag=DiagnosticSnapshot{};diag.state=CheckState::Failed;diag.dns_ms=26;diag.tcp_ms=58;diag.total_ms=168;diag.curl_code=60;diag.phase="Failed";diag.message="Illustrative desktop result. Certificate validation failed.";
     draw_diagnostics(c,true,true,"Local IPv4: 192.0.2.20",diag);
     if(!save(c,base+"/diagnostics-failure.ppm")) return 1;
-    std::deque<Entry> log{{"DevOpsNX2 0.2.2",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.2.4",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;

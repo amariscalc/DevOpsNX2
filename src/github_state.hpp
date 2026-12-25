@@ -38,6 +38,14 @@ struct GitHubState {
     WorkflowRuns workflows;
     WorkflowJobs jobs;
 };
+enum class RunFilter { All, Success, Active, NeedsReview, Other };
+constexpr size_t run_filter_count=5;
+const char* run_filter_label(RunFilter);
+RunFilter run_category(const WorkflowRun&);
+std::vector<size_t> visible_run_indices(const GitHubState&,RunFilter);
+struct StepProgress {size_t total=0,completed=0,success=0,failed=0,other_completed=0;};
+StepProgress step_progress(const WorkflowJob&);
+std::string workflow_outcome(const std::string& status,const std::string& conclusion);
 bool valid_run_id(const std::string&);
 std::string completed_elapsed(const std::string& status,const std::string& started,const std::string& completed);
 bool parse_jobs(const std::string&,const std::string& run_id,WorkflowJobs&);
