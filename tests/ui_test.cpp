@@ -36,6 +36,9 @@ int main() {
     diag.state=CheckState::Failed;diag.message="Example failure";diag.http_status=0;diag.tls_ms=-1;
     draw_diagnostics(c,true,true,"Not checked",diag);
     draw_github(c,"demo-owner/demo-repo",GitHubState{});
+    draw_actions(c,"demo-owner/demo-repo",GitHubState{},0);
+    GitHubState gh;gh.complete=true;gh.workflows.total="1";gh.workflows.items.push_back({"Demo build","main","1","push","completed","success","2024-01-01T12:00:00Z","2024-01-01T12:05:00Z"});
+    draw_actions(c,"demo-owner/demo-repo",gh,0);draw_actions(c,"demo-owner/demo-repo",gh,99);
     draw_dashboard(c,0,DashboardState{});
     draw_dashboard(c,3,DashboardState{true,true,true,16,false,std::string(32,'W'),"OpenShift","Production"});
     std::deque<Entry> log{{"A long line of terminal output",ink}};

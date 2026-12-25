@@ -1,12 +1,12 @@
 # DevOpsNX2
 
-**Native DevOps workspace for Nintendo Switch 2 homebrew** · v0.1.3 source preview
+**Native DevOps workspace for Nintendo Switch 2 homebrew** · v0.1.4 source preview
 
-DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. The workspace combines a graphical terminal, connection profiles, custom environments, network diagnostics, offline CLI references and a read-only public GitHub repository browser. GitHub Actions, private repositories, AWS, Azure, OpenShift and Chromium NX2 integrations remain development goals. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
+DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. The workspace combines a graphical terminal, connection profiles, custom environments, network diagnostics, offline CLI references, a read-only public GitHub repository browser and a GitHub Actions run monitor. Private repositories, AWS, Azure, OpenShift and Chromium NX2 integrations remain development goals. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
 ## Screenshots
 
-These screenshots are desktop renders produced by the same C++ framebuffer renderer used on the console. They show fictional profile names, addresses and fingerprints and do not represent a physical Nintendo Switch 2 run or an authenticated cloud session. Result screenshots are illustrative; SSH handshake states were independently tested with the desktop loopback fixture. The GitHub result uses fictional metadata without a network request.
+These screenshots are desktop renders produced by the same C++ framebuffer renderer used on the console. They show fictional profile names, addresses and fingerprints and do not represent a physical Nintendo Switch 2 run or an authenticated cloud session. Result screenshots are illustrative; SSH handshake states were independently tested with the desktop loopback fixture. The GitHub and Actions results use fictional metadata without a network request.
 
 <img src="docs/screenshots/dashboard.png" width="1000" alt="Workspace dashboard with five tools and local readiness indicators">
 
@@ -44,14 +44,29 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | --- | --- |
 | <img src="docs/screenshots/catalog-aws.png" width="640" alt="Offline AWS CLI command reference with illustrative output"> | <img src="docs/screenshots/catalog-openshift.png" width="640" alt="Offline OpenShift CLI command reference"> |
 
-## New in 0.1.3 — public GitHub repository browser
+## New in 0.1.4 — GitHub Actions run monitor
+
+- Open GitHub and press Y to switch between Repository and Actions, or enter `actions` in the terminal. The repository identifier is shared between these views for the current session.
+- Press X to enter a public `owner/repository`; A fetches or refreshes up to five recent runs (first API page). Up/Down selects a run for details. B cancels an active request or returns; Y switches views when idle.
+- The run list shows the workflow name, branch, number and reported outcome. Details show the event, status, conclusion, start and last update (UTC), and an approximate elapsed time for completed runs only. The estimate is the difference between `run_started_at` and `updated_at`; it is not the exact execution or billable duration and may include other delays. Missing or invalid times and unfinished runs display a dash.
+- Uses the [GitHub REST list workflow runs endpoint](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository), with a fixed host, GET only, verified HTTPS, no redirects or tokens, and a 512 KiB response limit. The request starts only on explicit input. Provided repository identities are checked against the public target before runs are displayed.
+- Run results are session-only. Empty repositories, HTTP errors, malformed responses and unavailable TLS are handled separately. There is no automatic polling, pagination beyond the first five results, job log download, rerun, dispatch, cancellation of remote jobs, or private access.
+- Host-side tests cover valid and invalid workflow responses, nullable outcomes, target identity, result bounds, timestamp estimates and fail-closed initialization. The actual live API request and physical Switch 2 behavior have not been verified.
+
+| Actions monitor | Sample successful run |
+| --- | --- |
+| <img src="docs/screenshots/actions.png" width="640" alt="GitHub Actions monitor before fetching public runs"> | <img src="docs/screenshots/actions-result.png" width="640" alt="Illustrative GitHub Actions workflow list and selected successful run"> |
+
+<img src="docs/screenshots/actions-failure.png" width="1000" alt="Illustrative selected failed workflow, timestamps and estimated elapsed time">
+
+## Changes in 0.1.3 — public GitHub repository browser
 
 - Open GitHub from the sidebar, press X on the workspace dashboard, or enter `github` in the terminal.
 - Press X to enter a public `owner/repository` identifier (for example, `amariscalc/DevOpsNX2`), then A to fetch metadata. B cancels an active request or returns to the previous screen.
 - View repository name, description, default branch, language, stars, forks and open issues (including pull requests).
 - Uses the [GitHub REST repository endpoint](https://docs.github.com/en/rest/repos/repos#get-a-repository), with no credentials, redirects or user-provided URLs. The fixed HTTPS host is `api.github.com`; certificate and hostname checks, asynchronous DNS, a 10-second timeout and a bounded 128 KiB response are required.
 - Repository identifiers and results remain session-only. HTTP errors, rate limits, unavailable TLS and unexpected metadata produce an error rather than displaying a successful result. No requests are initiated automatically.
-- GitHub Actions and Chromium NX2 remain planned adapters. No workflow execution, private repository access or authentication is implemented.
+- In 0.1.3, GitHub Actions and Chromium NX2 were planned adapters. No workflow execution, private repository access or authentication was implemented.
 - Desktop tests cover identifier validation, JSON parsing, malformed responses, private repository rejection and fail-closed initialization. A live API request and physical-console behavior have not been verified.
 
 | Public repository lookup | Example result (fictional) |
@@ -198,7 +213,7 @@ Linux or WSL2, Docker, and a working local `ounce-devkit` image are required. Th
 ```bash
 git clone https://github.com/amariscalc/DevOpsNX2.git
 cd DevOpsNX2
-bash switch2.sh 2>&1 | tee build-013.log
+bash switch2.sh 2>&1 | tee build-014.log
 ```
 
 The script installs `switch-libssh2` when needed. If the optional portlib is incompatible with your SDK, build without SSH using `ENABLE_SSH=0 bash switch2.sh`. Other features remain available.
@@ -279,6 +294,7 @@ The palette does not store raw search text. The 12-entry history exists only in 
 | `providers` | List planned service modules |
 | `catalog` | Open graphical offline CLI reference catalog |
 | `github` | Open public GitHub repository browser |
+| `actions` | Open public GitHub Actions run monitor |
 | `profiles` | Open graphical local profile manager |
 | `ssh check` | Open manual SSH lab identity check |
 | `ssh status` | Show libssh2 build/runtime status |
@@ -346,8 +362,9 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores 
 - `src/ssh_probe.cpp`: manual SSH handshake and strict host-key verification.
 - `src/profiles.cpp`: local validated profile storage and independently testable filtered profile navigation.
 - `src/ui.cpp`: shared 1280 × 720 framebuffer drawing.
-- `src/integrations.hpp`: extension registry for the public GitHub adapter and planned GitHub Actions and Chromium NX2 adapters.
-- `src/github_lookup.cpp`, `src/github_state.hpp`: bounded public GitHub metadata transport, strict identifier validation, JSON parsing and session state.
+- `src/integrations.hpp`: extension registry for the public GitHub and Actions adapters and planned Chromium NX2 adapter.
+- `src/github_lookup.cpp`, `src/github_state.hpp`: bounded public GitHub metadata and workflow run transport, strict identifier validation, JSON parsing and session state.
+- `src/github_state.cpp`: portable UTC timestamp validation and approximate run elapsed time.
 - `src/font_atlas.hpp`: embedded antialiased ASCII and accented Latin-1 fonts; see `FONT-LICENSE.txt`.
 - `tools/make_fonts.py`: reproducible font atlas generator (optional; Python Pillow and DejaVu fonts required).
 
@@ -356,7 +373,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores 
 1. Validate rendering, keyboard, TLS trust and normal exit on physical Switch 2.
 2. Validate asynchronous curl support and local profile persistence on hardware.
 3. Validate the SSH identity check on hardware; desktop loopback integration is complete.
-4. Validate the public GitHub repository browser on hardware, then design GitHub authentication and a read-only GitHub Actions workflow/run adapter.
+4. Validate the public GitHub repository and Actions run browsers on hardware, then evaluate secure authentication and read-only job detail support.
 5. Evaluate Chromium NX2 compatibility and a separate browser handoff; do not assume an embeddable engine or supported launcher.
 6. Evaluate authenticated read-only OpenShift/Kubernetes, AWS and Azure integrations using official APIs and temporary credentials.
 
@@ -368,7 +385,7 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 25 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. GitHub identifier/parser and fail-closed initialization tests also pass. Recreate the twenty-two README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
+The 26 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. GitHub repository and Actions parser, timing and fail-closed initialization tests also pass. Recreate the twenty-five README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
 
 ```bash
 bash tests/ssh_integration.sh

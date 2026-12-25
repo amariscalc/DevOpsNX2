@@ -12,6 +12,7 @@ int main() {
     check(dispatch("tls sync").action==Action::TLSSync);
     check(dispatch("status").action==Action::Status);
     check(dispatch("github").action==Action::GitHub);
+    check(dispatch("actions").action==Action::Actions);
     check(dispatch("catalog").action==Action::Catalog);
     check(dispatch("profiles").action==Action::Profiles);
     check(dispatch("ssh check").action==Action::SSHCheck);
@@ -30,5 +31,5 @@ int main() {
     check(dispatch("net\n").action==Action::None);
     check(dispatch(std::string(201,'a')).action==Action::None);
     check(dispatch("   ").lines.empty());
-    std::cout<<"25 core checks passed\n";
+    std::cout<<"26 core checks passed\n";
 }

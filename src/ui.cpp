@@ -53,7 +53,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.1.3",ink,raised);
+    badge(c,1058,25,"v0.1.4",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub"};
@@ -68,7 +68,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     }
     c.rect(38,411,190,1,line);
     c.text(40,428,"CAPABILITIES",subdued,Font::Small,190);
-    const std::pair<const char*,unsigned> svc[]={{"SSH identity check",cyan},{"GitHub public API",cyan},{"Local diagnostics",subdued}};
+    const std::pair<const char*,unsigned> svc[]={{"SSH identity check",cyan},{"GitHub / CI runs",cyan},{"Local diagnostics",subdued}};
     for(int i=0;i<3;++i) {
         int y=462+36*i;c.round_rect(40,y+8,9,9,4,svc[i].second);
         c.text(59,y,svc[i].first,muted,Font::Small,165);
@@ -230,7 +230,45 @@ void draw_github(Canvas& c,const std::string& target,const GitHubState& state) {
     }
     c.text(285,594,"api.github.com / verified TLS / no redirects / session only",muted,Font::Small,950);
     if(state.busy)hints(c,{{"B","Cancel"},{"+","Exit"}});
-    else hints(c,{{"X","Edit repository"},{"A","Fetch metadata"},{"B","Back"},{"+","Exit"}});
+    else hints(c,{{"X","Edit repository"},{"A","Fetch metadata"},{"Y","Actions"},{"B","Back"},{"+","Exit"}});
+}
+void draw_actions(Canvas& c,const std::string& target,const GitHubState& state,size_t selected) {
+    shell(c,Screen::GitHub);
+    section(c,"GitHub Actions","Public workflow runs / read-only");
+    field(c,268,182,988,"OWNER / REPOSITORY",target.empty()?"Enter a public repository with X":target,!state.busy,Font::Mono);
+    block(c,268,265,988,75);
+    c.text(285,275,state.complete?"LATEST RUNS  /  "+std::to_string(state.workflows.items.size())+" of "+state.workflows.total:"REQUEST STATUS",muted,Font::Small,730);
+    c.text(285,302,state.message.empty()?"Press A to fetch workflow runs.":state.message,state.complete?green:ink,Font::Body,950);
+    if(state.status)c.text(1050,275,"HTTP "+std::to_string(state.status),muted,Font::Small,180);
+    const auto& rows=state.workflows.items;
+    block(c,268,351,585,281);block(c,865,351,391,281);
+    c.text(285,362,"WORKFLOW / BRANCH",muted,Font::Small,340);
+    c.text(675,362,"RESULT",muted,Font::Small,155);
+    if(rows.empty())paragraph(c,285,405,550,state.complete?"No workflow runs returned.":"No runs loaded. Fetch up to five recent runs from the public GitHub API.",muted,3);
+    auto result=[](const WorkflowRun& r){return r.status=="completed"&&!r.conclusion.empty()?r.conclusion:r.status;};
+    auto color=[](const std::string& s){return s=="success"?green:s=="failure"||s=="timed_out"?red:s=="in_progress"||s=="queued"?amber:muted;};
+    auto display=[](const std::string& s){return s.empty()?std::string("--"):s;};
+    for(size_t i=0;i<rows.size()&&i<github_run_limit;++i){
+        const auto& r=rows[i];int y=390+int(i)*46;
+        focus(c,280,y,561,43,i==selected);
+        c.text(292,y+1,r.name.empty()?"Workflow #"+r.number:r.name,ink,Font::Body,373);
+        c.text(293,y+24,"#"+r.number+" / "+display(r.branch),muted,Font::Small,373);
+        c.text(675,y+9,result(r),color(result(r)),Font::Small,155);
+    }
+    c.text(882,362,"SELECTED RUN",muted,Font::Small,350);
+    if(selected<rows.size()){
+        const auto& r=rows[selected];
+        c.text(882,391,"#"+r.number+" / "+r.event,ink,Font::Strong,350);
+        c.text(882,425,"Status: "+r.status,color(result(r)),Font::Body,350);
+        c.text(882,453,"Result: "+display(r.conclusion),color(result(r)),Font::Body,350);
+        c.text(882,483,"Started (UTC)",muted,Font::Small,350);
+        c.text(882,505,display(r.started),ink,Font::Small,350);
+        c.text(882,533,"Last updated (UTC)",muted,Font::Small,350);
+        c.text(882,555,display(r.updated),ink,Font::Small,350);
+        c.text(882,590,"Approx. elapsed: "+workflow_elapsed(r),ink,Font::Body,350);
+    }else paragraph(c,882,398,350,"Select a run with Up / Down to inspect timestamps and its reported outcome.",muted,3);
+    if(state.busy)hints(c,{{"B","Cancel request"},{"+","Exit"}});
+    else hints(c,{{"D-pad","Select"},{"X","Edit repo"},{"A","Fetch / refresh"},{"Y","Repository"},{"B","Back"},{"+","Exit"}});
 }
 void draw_diagnostics(Canvas& c,bool socket_ready,bool https_ready,const std::string& local,const DiagnosticSnapshot& r) {
     shell(c,Screen::Diagnostics);

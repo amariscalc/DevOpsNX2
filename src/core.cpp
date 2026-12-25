@@ -3,7 +3,7 @@
 #include <algorithm>
 namespace devops {
 const std::vector<std::string> shortcuts{
-    "help", "version", "net", "diagnostics", "tls", "tls sync", "status", "profiles", "catalog", "github", "providers", "ssh help", "ssh check", "ssh status", "aws help", "az help", "oc help", "clear", "exit"
+    "help", "version", "net", "diagnostics", "tls", "tls sync", "status", "profiles", "catalog", "github", "actions", "providers", "ssh help", "ssh check", "ssh status", "aws help", "az help", "oc help", "clear", "exit"
 };
 Reply dispatch(std::string_view line) {
     if (line.size() > 200) return {Action::None, {"Command too long."}};
@@ -15,15 +15,16 @@ Reply dispatch(std::string_view line) {
     if (line == "help") return {Action::None, {
         "help       Show available commands", "version    Show app version",
         "net        Show local network state", "diagnostics Open graphical network checks", "tls        Verify HTTPS to example.com", "tls sync   Allow blocking DNS fallback",
-        "status     Show runtime and TLS backend", "profiles   Open local profile manager", "ssh check  Verify a lab server identity", "ssh status Show SSH backend", "catalog    Browse offline cloud command references", "github     Browse public GitHub repository metadata", "providers  List planned service modules", "clear      Clear the terminal",
+        "status     Show runtime and TLS backend", "profiles   Open local profile manager", "ssh check  Verify a lab server identity", "ssh status Show SSH backend", "catalog    Browse offline cloud command references", "github     Browse public GitHub repository metadata", "actions    Browse public GitHub Actions runs", "providers  List planned service modules", "clear      Clear the terminal",
         "exit       Close DevOpsNX2", "Use <provider> help for module details."}};
-    if (line == "version") return {Action::None, {"DevOpsNX2 0.1.3 | workspace preview"}};
+    if (line == "version") return {Action::None, {"DevOpsNX2 0.1.4 | workspace preview"}};
     if (line == "clear") return {Action::Clear, {}};
     if (line == "exit") return {Action::Exit, {}};
     if (line == "diagnostics") return {Action::Diagnostics, {}};
     if (line == "net") return {Action::Network, {}};
     if (line == "ssh check") return {Action::SSHCheck,{}};
     if (line == "ssh status") return {Action::SSHStatus,{}};
+    if (line == "actions") return {Action::Actions,{}};
     if (line == "github") return {Action::GitHub,{}};
     if (line == "catalog") return {Action::Catalog,{}};
     if (line == "profiles") return {Action::Profiles, {}};
@@ -39,7 +40,7 @@ Reply dispatch(std::string_view line) {
     for (auto& p : providers()) {
         if (line == std::string(p.name) + " help" || line == p.name)
             return {Action::None, {std::string(p.description) + " [not connected]",
-                std::string("Planned: ") + p.future, "No credentials or sessions are accepted in 0.1.3."}};
+                std::string("Planned: ") + p.future, "No credentials or sessions are accepted in 0.1.4."}};
     }
     if(const auto* ref=find_reference(std::string(line))) return {Action::None,reference_lines(*ref)};
     return {Action::None, {"Unknown or unavailable command. Type help."}};

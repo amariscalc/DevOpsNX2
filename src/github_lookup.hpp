@@ -8,7 +8,7 @@ public:
     GitHubLookup()=default;
     GitHubLookup(const GitHubLookup&)=delete;
     GitHubLookup& operator=(const GitHubLookup&)=delete;
-    void start(const std::string& target,const char* ca);
+    void start(const std::string& target,const char* ca,GitHubView view=GitHubView::Repository);
     void tick();
     void cancel();
     void clear(){ if(!active()) state_={}; }
@@ -24,5 +24,6 @@ private:
     bool attached_=false;
     std::string body_,target_;
     GitHubState state_;
+    GitHubView view_=GitHubView::Repository;
 };
 }

@@ -11,7 +11,7 @@ if pkg-config --exists libcurl; then
   # pkg-config expansions intentionally contain separate compiler and linker flags.
   "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src $(pkg-config --cflags libcurl) src/diagnostics.cpp tests/diagnostics_test.cpp $(pkg-config --libs libcurl) -o "$tmp/diag"
   "$tmp/diag" "$tmp/test-ca"
-  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src $(pkg-config --cflags libcurl) src/github_lookup.cpp tests/github_test.cpp $(pkg-config --libs libcurl) -o "$tmp/github"
+  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src $(pkg-config --cflags libcurl) src/github_lookup.cpp src/github_state.cpp tests/github_test.cpp $(pkg-config --libs libcurl) -o "$tmp/github"
   "$tmp/github"
 else
   echo "Skipping diagnostic lifecycle tests: libcurl development files missing"
@@ -26,6 +26,6 @@ if pkg-config --exists libssh2; then
 else
   echo "Skipping SSH-enabled tests: libssh2 development files missing"
 fi
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/ui.cpp src/command_palette.cpp src/core.cpp src/catalog.cpp src/providers.cpp src/profiles.cpp tests/ui_test.cpp -o "$tmp/ui"
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/ui.cpp src/github_state.cpp src/command_palette.cpp src/core.cpp src/catalog.cpp src/providers.cpp src/profiles.cpp tests/ui_test.cpp -o "$tmp/ui"
 "$tmp/ui"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/nro_test.py
