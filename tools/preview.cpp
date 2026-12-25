@@ -33,6 +33,12 @@ int main(int argc,char** argv) {
     gh.repo={"demo-owner/demo-repo","Example repository for a DevOps workspace.","main","C++","42","8","3"};
     draw_github(c,"demo-owner/demo-repo",gh);
     if(!save(c,base+"/github-result.ppm"))return 1;
+    GitHubState auth;
+    draw_github(c,"demo-owner/private-example",auth,"Token loaded / not verified");
+    if(!save(c,base+"/github-session.ppm"))return 1;
+    auth.status=401;auth.message="Authentication rejected. Remove or replace token.";
+    draw_github(c,"demo-owner/private-example",auth,"Token loaded / RAM only");
+    if(!save(c,base+"/github-auth-error.ppm"))return 1;
     GitHubState actions;
     draw_actions(c,"demo-owner/demo-repo",actions,0);
     if(!save(c,base+"/actions.ppm"))return 1;
@@ -79,7 +85,7 @@ int main(int argc,char** argv) {
     diag=DiagnosticSnapshot{};diag.state=CheckState::Failed;diag.dns_ms=26;diag.tcp_ms=58;diag.total_ms=168;diag.curl_code=60;diag.phase="Failed";diag.message="Illustrative desktop result. Certificate validation failed.";
     draw_diagnostics(c,true,true,"Local IPv4: 192.0.2.10",diag);
     if(!save(c,base+"/diagnostics-failure.ppm")) return 1;
-    std::deque<Entry> log{{"DevOpsNX2 0.1.5",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.1.6",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;

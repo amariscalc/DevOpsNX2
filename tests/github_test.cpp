@@ -1,8 +1,12 @@
 #include "github_lookup.hpp"
 #include <cassert>
 #include <iostream>
+#include <fstream>
 using namespace devops;
-int main(){
+int main(int argc,char** argv){
+    assert(argc==2);
+    assert(curl_global_init(CURL_GLOBAL_DEFAULT)==CURLE_OK);
+    {
     assert(valid_repo_target("amariscalc/DevOpsNX2"));
     for(auto invalid:{"https://example.com/a","owner/../repo","owner/..","owner/a?b","owner/a#b","owner/a/b","owner/","/repo","-owner/repo","owner./repo","owner/a%2f"})
         assert(!valid_repo_target(invalid));
@@ -13,6 +17,8 @@ int main(){
     assert(!parse_repo(json+"junk","demo/repo",r));
     auto private_json=json;private_json.replace(private_json.find("false"),5,"true");
     assert(!parse_repo(private_json,"demo/repo",r));
+    assert(parse_repo(private_json,"demo/repo",r,true));
+    assert(!parse_repo(private_json,"demo/other",r,true));
     assert(!parse_repo("{\"full_name\":\"demo/repo\"}","demo/repo",r));
     assert(!parse_repo(std::string(131073,'x'),"demo/repo",r));
     const std::string run=R"({"id":123456789,"name":"Build","head_branch":"main","run_number":12,"event":"push","status":"completed","conclusion":"success","run_started_at":"2024-02-29T23:59:30Z","updated_at":"2024-03-01T00:01:00Z","repository":{"full_name":"Demo/Repo","private":false,"nested":{"ignore":true}},"head_repository":null})";
@@ -27,6 +33,8 @@ int main(){
     assert(!parse_workflows(envelope(run),"demo/other",workflows));
     auto private_run=run;private_run.replace(private_run.find("false"),5,"true");
     assert(!parse_workflows(envelope(private_run),"demo/repo",workflows));
+    assert(parse_workflows(envelope(private_run),"demo/repo",workflows,true));
+    assert(!parse_workflows(envelope(private_run),"demo/other",workflows,true));
     assert(!parse_workflows(envelope(run)+"]","demo/repo",workflows));
     assert(!parse_workflows(envelope(run+","+run+","+run+","+run+","+run+","+run),"demo/repo",workflows));
     assert(!parse_workflows(std::string(github_actions_body_limit+1,'x'),"demo/repo",workflows));
@@ -57,7 +65,26 @@ int main(){
     assert(parse_jobs(R"({"total_count":1,"jobs":[{"run_id":123456789,"name":"Waiting","status":"queued","conclusion":null,"steps":null}]})","123456789",jobs)&&jobs.items.front().steps.empty());
     for(const auto* id:{"0","012","../1","123?","", "1234567890123456"})assert(!valid_run_id(id));
     assert(!parse_jobs(jobs_envelope(job),"../1",jobs));
+    GitHubSession session;
+    // Synthetic input only. Never use a real personal access token in tests.
+    const std::string fake=std::string("github_")+"pat_"+std::string(40,'x');
+    assert(!session.active()&&!session.bearer_for("demo/repo"));
+    assert(session.assign("Demo/Repo",fake.data(),fake.size()));
+    assert(session.active()&&session.matches("demo/repo")&&!session.matches("demo/other"));
+    assert(session.bearer_for("demo/repo")&&!session.bearer_for("demo/other"));
+    for(const auto& bad:{fake+"\r\n",fake+" ",std::string("ghp_")+std::string(40,'x'),fake+std::string(300,'x')}){
+        assert(!session.assign("demo/repo",bad.data(),bad.size())&&!session.active());
+    }
+    assert(!session.assign("https://example.com/a",fake.data(),fake.size()));
+    assert(session.assign("demo/repo",fake.data(),fake.size()));
+    char wipe_test[]="dummy";wipe_bytes(wipe_test,sizeof(wipe_test));
+    for(char ch:wipe_test)assert(ch==0);
     GitHubLookup g;
+    g.start("demo/other",nullptr,GitHubView::Repository,{},&session);
+    assert(!g.active()&&g.state().message=="Session belongs to a different repository.");
+    g.start("demo/repo",nullptr,GitHubView::Repository,{},&session);
+    assert(!g.active()&&!g.state().complete&&g.state().message=="CA bundle unavailable. No request sent.");
+    session.clear();assert(!session.active()&&!session.bearer_for("demo/repo"));
     g.start("a/b",nullptr);
     assert(!g.active()&&!g.state().complete&&!g.state().message.empty());
     g.clear();assert(g.state().message.empty());
@@ -65,5 +92,19 @@ int main(){
     g.start("a/b",nullptr,GitHubView::Actions);assert(!g.active()&&!g.state().complete&&g.state().workflows.items.empty());
     g.start("a/b",nullptr,GitHubView::Jobs,"../1");assert(!g.active()&&!g.state().complete);
     g.start("a/b",nullptr,GitHubView::Jobs,"123456789");assert(!g.active()&&!g.state().complete);
-    std::cout<<"GitHub repository, runs, jobs, steps, timing and fail-closed checks passed\n";
+    // Check libcurl bearer options/initialization and cancellation without
+    // running curl_multi_perform or sending a request. The fixture is not a CA.
+    {std::ofstream f(argv[1]);f<<"offline fixture";}
+    const auto* curl_info=curl_version_info(CURLVERSION_NOW);
+    if(curl_info&&(curl_info->features&CURL_VERSION_SSL)&&(curl_info->features&CURL_VERSION_ASYNCHDNS)){
+        assert(session.assign("demo/repo",fake.data(),fake.size()));
+        g.start("demo/repo",argv[1],GitHubView::Repository,{},&session);
+        assert(g.active());g.cancel();assert(!g.active()&&!g.state().complete);
+        g.start("demo/repo",argv[1],GitHubView::Jobs,"123456789",&session);
+        assert(g.active());g.cancel();assert(!g.active());
+        session.clear();
+    }
+    }
+    curl_global_cleanup();
+    std::cout<<"GitHub repository, Actions, session scope, timing and fail-closed checks passed\n";
 }

@@ -43,6 +43,6 @@ std::string completed_elapsed(const std::string& status,const std::string& start
 bool parse_jobs(const std::string&,const std::string& run_id,WorkflowJobs&);
 bool valid_repo_target(const std::string&);
 std::string workflow_elapsed(const WorkflowRun&);
-bool parse_workflows(const std::string&,const std::string& target,WorkflowRuns&);
-bool parse_repo(const std::string&,const std::string& target,RepositoryInfo&);
+bool parse_workflows(const std::string&,const std::string& target,WorkflowRuns&,bool allow_private=false);
+bool parse_repo(const std::string&,const std::string& target,RepositoryInfo&,bool allow_private=false);
 }

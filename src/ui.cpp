@@ -53,7 +53,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.1.5",ink,raised);
+    badge(c,1058,25,"v0.1.6",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub"};
@@ -73,7 +73,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
         int y=462+36*i;c.round_rect(40,y+8,9,9,4,svc[i].second);
         c.text(59,y,svc[i].first,muted,Font::Small,165);
     }
-    c.text(40,588,"No cloud credentials",subdued,Font::Small,190);
+    c.text(40,588,"No stored secrets",subdued,Font::Small,190);
     c.rect(0,646,W,74,surface);c.rect(0,646,W,1,line);
 }
 void hints(Canvas& c,std::initializer_list<std::pair<std::string,std::string>> controls) {
@@ -209,17 +209,17 @@ void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
     }
     hints(c,{{"D-pad","Navigate"},{ "A","Open"},{"X","GitHub"},{ "Touch","Select a section"},{"+","Exit"}});
 }
-void draw_github(Canvas& c,const std::string& target,const GitHubState& state) {
+void draw_github(Canvas& c,const std::string& target,const GitHubState& state,const std::string& access) {
     shell(c,Screen::GitHub);
-    section(c,"GitHub","Public repository browser / read-only");
-    field(c,268,182,988,"OWNER / REPOSITORY",target.empty()?"Enter a public repository with X":target,!state.busy,Font::Mono);
+    section(c,"GitHub","Repository browser / read-only  |  "+access);
+    field(c,268,182,988,"OWNER / REPOSITORY",target.empty()?"Enter owner/repository with X":target,!state.busy,Font::Mono);
     block(c,268,265,988,96);
     c.text(285,277,"REQUEST STATUS",muted,Font::Small,550);
-    c.text(285,306,state.message.empty()?"Press A to request public metadata.":state.message,state.complete?green:ink,Font::Body,950);
+    c.text(285,306,state.message.empty()?"Press A to request repository metadata.":state.message,state.complete?green:ink,Font::Body,950);
     if(state.status)c.text(1050,277,"HTTP "+std::to_string(state.status),muted,Font::Small,180);
     block(c,268,374,988,258);
     c.text(285,388,state.complete?state.repo.name:"Repository details",ink,Font::Strong,950);
-    paragraph(c,285,426,950,state.complete?(state.repo.description.empty()?"No description":state.repo.description):"No repository loaded. Only public metadata is requested; no tokens, private access, or workflow execution.",muted,2);
+    paragraph(c,285,426,950,state.complete?(state.repo.description.empty()?"No description":state.repo.description):"No repository loaded. Use ZL to set or remove a session-only fine-grained token after choosing a repository.",muted,2);
     c.rect(285,492,954,1,line);
     const std::string labels[]={"Default branch","Language","Stars","Forks","Open issues / PRs"};
     const std::string values[]={state.repo.branch,state.repo.language,state.repo.stars,state.repo.forks,state.repo.issues};
@@ -230,12 +230,12 @@ void draw_github(Canvas& c,const std::string& target,const GitHubState& state) {
     }
     c.text(285,594,"api.github.com / verified TLS / no redirects / session only",muted,Font::Small,950);
     if(state.busy)hints(c,{{"B","Cancel"},{"+","Exit"}});
-    else hints(c,{{"X","Edit repository"},{"A","Fetch metadata"},{"Y","Actions"},{"B","Back"},{"+","Exit"}});
+    else hints(c,{{"X","Edit repository"},{"A","Fetch metadata"},{"ZL","Token"},{"Y","Actions"},{"B","Back"},{"+","Exit"}});
 }
-void draw_actions(Canvas& c,const std::string& target,const GitHubState& state,size_t selected) {
+void draw_actions(Canvas& c,const std::string& target,const GitHubState& state,size_t selected,const std::string& access) {
     shell(c,Screen::GitHub);
-    section(c,"GitHub Actions","Public workflow runs / read-only");
-    field(c,268,182,988,"OWNER / REPOSITORY",target.empty()?"Enter a public repository with X":target,!state.busy,Font::Mono);
+    section(c,"GitHub Actions","Workflow runs / read-only  |  "+access);
+    field(c,268,182,988,"OWNER / REPOSITORY",target.empty()?"Enter owner/repository with X":target,!state.busy,Font::Mono);
     block(c,268,265,988,75);
     c.text(285,275,state.complete?"LATEST RUNS  /  "+std::to_string(state.workflows.items.size())+" of "+state.workflows.total:"REQUEST STATUS",muted,Font::Small,730);
     c.text(285,302,state.message.empty()?"Press A to fetch workflow runs.":state.message,state.complete?green:ink,Font::Body,950);
@@ -244,7 +244,7 @@ void draw_actions(Canvas& c,const std::string& target,const GitHubState& state,s
     block(c,268,351,585,281);block(c,865,351,391,281);
     c.text(285,362,"WORKFLOW / BRANCH",muted,Font::Small,340);
     c.text(675,362,"RESULT",muted,Font::Small,155);
-    if(rows.empty())paragraph(c,285,405,550,state.complete?"No workflow runs returned.":"No runs loaded. Fetch up to five recent runs from the public GitHub API.",muted,3);
+    if(rows.empty())paragraph(c,285,405,550,state.complete?"No workflow runs returned.":"No runs loaded. Fetch up to five recent runs from the GitHub API.",muted,3);
     auto result=[](const WorkflowRun& r){return r.status=="completed"&&!r.conclusion.empty()?r.conclusion:r.status;};
     auto color=[](const std::string& s){return s=="success"?green:s=="failure"||s=="timed_out"?red:s=="in_progress"||s=="queued"?amber:muted;};
     auto display=[](const std::string& s){return s.empty()?std::string("--"):s;};
@@ -268,11 +268,11 @@ void draw_actions(Canvas& c,const std::string& target,const GitHubState& state,s
         c.text(882,590,"Approx. elapsed: "+workflow_elapsed(r),ink,Font::Body,350);
     }else paragraph(c,882,398,350,"Select a run with Up / Down to inspect timestamps and its reported outcome.",muted,3);
     if(state.busy)hints(c,{{"B","Cancel request"},{"+","Exit"}});
-    else hints(c,{{"D-pad","Select"},{"X","Edit repo"},{"A","Refresh"},{"ZR","Jobs"},{"Y","Repository"},{"B","Back"},{"+","Exit"}});
+    else hints(c,{{"D-pad","Select"},{"X","Edit repo"},{"A","Refresh"},{"ZR","Jobs"},{"ZL","Token"},{"Y","Repository"},{"B","Back"},{"+","Exit"}});
 }
-void draw_jobs(Canvas& c,const std::string& target,const WorkflowRun& run,const GitHubState& state,size_t job,size_t step){
+void draw_jobs(Canvas& c,const std::string& target,const WorkflowRun& run,const GitHubState& state,size_t job,size_t step,const std::string& access){
     shell(c,Screen::GitHub);
-    section(c,"Workflow jobs",target+" / run #"+run.number+" / read-only");
+    section(c,"Workflow jobs",target+" / run #"+run.number+" / "+access);
     block(c,268,182,988,78);
     c.text(285,194,run.name.empty()?"Workflow #"+run.number:run.name,ink,Font::Strong,690);
     c.text(285,225,state.message.empty()?"Press A to fetch jobs.":state.message,state.complete?green:muted,Font::Small,950);
@@ -283,7 +283,7 @@ void draw_jobs(Canvas& c,const std::string& target,const WorkflowRun& run,const 
     block(c,268,272,379,360);block(c,659,272,597,360);
     c.text(285,284,state.complete?"JOBS / "+std::to_string(jobs.size())+" of "+state.jobs.total:"JOBS",muted,Font::Small,345);
     c.text(676,284,"STEPS",muted,Font::Small,550);
-    if(jobs.empty())paragraph(c,285,322,340,state.complete?"No jobs returned.":"Open a public run and fetch its latest-attempt jobs.",muted,4);
+    if(jobs.empty())paragraph(c,285,322,340,state.complete?"No jobs returned.":"Open a run and fetch its latest-attempt jobs.",muted,4);
     for(size_t i=0;i<jobs.size()&&i<github_job_limit;++i){
         const auto& item=jobs[i];int y=312+int(i)*48;
         focus(c,280,y,355,44,i==job);

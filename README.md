@@ -1,8 +1,8 @@
 # DevOpsNX2
 
-**Native DevOps workspace for Nintendo Switch 2 homebrew** · v0.1.5 source preview
+**Native DevOps workspace for Nintendo Switch 2 homebrew** · v0.1.6 source preview
 
-DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. The workspace combines a graphical terminal, connection profiles, custom environments, network diagnostics, offline CLI references, a read-only public GitHub repository browser and a GitHub Actions run, job and step monitor. Private repositories, AWS, Azure, OpenShift and Chromium NX2 integrations remain development goals. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
+DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. The workspace combines a graphical terminal, connection profiles, custom environments, network diagnostics, offline CLI references, a read-only GitHub repository browser and a GitHub Actions run, job and step monitor. Public repositories work without credentials; an optional fine-grained GitHub token enables authorized private repository requests. AWS, Azure, OpenShift and Chromium NX2 integrations remain development goals. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
 ## Screenshots
 
@@ -44,7 +44,20 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | --- | --- |
 | <img src="docs/screenshots/catalog-aws.png" width="640" alt="Offline AWS CLI command reference with illustrative output"> | <img src="docs/screenshots/catalog-openshift.png" width="640" alt="Offline OpenShift CLI command reference"> |
 
-## New in 0.1.5 — workflow jobs and steps
+## New in 0.1.6 — repository-scoped GitHub session
+
+- Public access remains the default. Choose an exact `owner/repository` with X in GitHub or Actions, then use ZL to enter a fine-grained personal access token in the libounce password keyboard. The token is not displayed in the workspace or copied into terminal history or profile data. The screen says "Token loaded", not "Authenticated"; A explicitly starts the next request.
+- Create a short-lived [fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) on a trusted device. Select only your authorized repository, with **Metadata: Read-only** and **Actions: Read-only**. Do not grant write or administrative permissions. GitHub enforces the real token scope; the app validates format and repository binding, not permissions or expiration. Organizational approval may be required.
+- The token is sent only to the fixed verified HTTPS GitHub API host using libcurl bearer authentication, with GET requests, no redirects, proxy or netrc. Repository and workflow response identity is still validated. Private data is accepted only when a session token was attached.
+- ZL removes the token and clears the displayed repository and Actions results. Editing the repository or leaving GitHub also clears the token and cached view data. The app uses a non-copyable fixed RAM buffer and explicitly overwrites its own token and keyboard buffers; no credential is persisted. libcurl and the operating system may hold temporary internal copies that the application cannot guarantee to erase. This is a homebrew preview, not a hardened credential vault.
+- A 401 reports authentication rejection; 403/429 report permission or rate-limit errors; 404 may indicate missing access. No retry or public fallback occurs automatically. B only cancels the local request. Never enter production credentials into an unverified build or share a token in screenshots, issues or logs.
+- Offline tests use synthetic token-like strings only, checking repository isolation, malformed token rejection, explicit wiping, authenticated parser mode and fail-closed initialization. No real token, live private API request or hardware password-keyboard execution was used to test this release.
+
+| Session ready (illustrative) | Authentication rejection (illustrative) |
+| --- | --- |
+| <img src="docs/screenshots/github-session.png" width="640" alt="Repository-scoped session status without displaying token"> | <img src="docs/screenshots/github-auth-error.png" width="640" alt="Simulated authentication rejection with token hidden"> |
+
+## Changes in 0.1.5 — workflow jobs and steps
 
 - In the Actions run list, select a run with Up/Down and press ZR to fetch its jobs. B returns to the cached run list without another request. A refreshes the selected run's jobs; B cancels an active local request.
 - In the job view, L/R selects among the first five jobs of the latest attempt; Up/Down selects and scrolls through the selected job's steps, five per screen. Results include job and step names, status, conclusion, elapsed time and the selected step's UTC start/end timestamps.
@@ -114,7 +127,7 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 - Canonical command echo and history are restricted to the same predefined public commands and reference strings. Arbitrary input is neither echoed nor retained by the palette; nothing is written to storage.
 - Three new rendered screenshots and tests for exact matching, prefix search, grouping, recent history bounds, deduplication and unknown-input rejection.
 
-No new authenticated cloud sessions, arbitrary shell execution or credential entry are implemented.
+No authenticated cloud sessions, arbitrary shell execution or credential entry were implemented in 0.1.1.
 
 ## Changes in 0.1.0 — network diagnostics center
 
@@ -228,7 +241,7 @@ Linux or WSL2, Docker, and a working local `ounce-devkit` image are required. Th
 ```bash
 git clone https://github.com/amariscalc/DevOpsNX2.git
 cd DevOpsNX2
-bash switch2.sh 2>&1 | tee build-015.log
+bash switch2.sh 2>&1 | tee build-016.log
 ```
 
 The script installs `switch-libssh2` when needed. If the optional portlib is incompatible with your SDK, build without SSH using `ENABLE_SSH=0 bash switch2.sh`. Other features remain available.
@@ -317,7 +330,7 @@ The palette does not store raw search text. The 12-entry history exists only in 
 | `clear` | Clear the in-memory output |
 | `exit` | Exit the app |
 
-TLS requests are driven by curl multi from the render loop. The default `tls` command requires curl asynchronous DNS support. The explicit `tls sync` command allows a synchronous resolver and may block the UI until resolution returns; cancellation and timeout cannot be guaranteed during that blocking resolver call. The keyboard is disabled during an active check. The app deliberately refuses unknown commands and does not accept tokens, private keys or passwords. Never enter corporate secrets into this preview.
+TLS requests are driven by curl multi from the render loop. The default `tls` command requires curl asynchronous DNS support. The explicit `tls sync` command allows a synchronous resolver and may block the UI until resolution returns; cancellation and timeout cannot be guaranteed during that blocking resolver call. The keyboard is disabled during an active check. The terminal deliberately refuses unknown commands and does not accept tokens, private keys or passwords. GitHub fine-grained tokens are entered only through the dedicated password keyboard described above. Never enter production or corporate secrets into an unverified preview.
 
 ## Cloud command catalog
 
@@ -362,7 +375,7 @@ Open the Connection profiles card on the dashboard or press Minus in the termina
 
 Press ZL in the connection profile list. Up/Down selects a category; X creates, Y renames, L/R cycles color, A toggles critical status, ZR requests deletion of an unused custom category, B returns. Production remains critical. Reassign profiles in the profile editor before deleting their category.
 
-The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores categories and local profile names, service, category ID, optional host and port. Active profile and filters are session-only. No credentials are accepted or required. Host metadata must not contain secrets or URLs. Profile labels remain 32 ASCII letters/digits/spaces/underscores/hyphens; category names are up to 48 UTF-8 bytes with Latin-1 letters supported. The first successful explicit save upgrades a legacy format 1 file. A temporary file and rename are used; failed saves leave the active in-memory store unchanged, and an invalid existing file is kept read-only. Physical microSD behavior needs validation.
+The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores categories and local profile names, service, category ID, optional host and port. Active profile and filters are session-only. The profile manager does not accept credentials. Host metadata must not contain secrets or URLs. Profile labels remain 32 ASCII letters/digits/spaces/underscores/hyphens; category names are up to 48 UTF-8 bytes with Latin-1 letters supported. The first successful explicit save upgrades a legacy format 1 file. A temporary file and rename are used; failed saves leave the active in-memory store unchanged, and an invalid existing file is kept read-only. Physical microSD behavior needs validation.
 
 
 ## Architecture
@@ -378,7 +391,8 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores 
 - `src/profiles.cpp`: local validated profile storage and independently testable filtered profile navigation.
 - `src/ui.cpp`: shared 1280 × 720 framebuffer drawing.
 - `src/integrations.hpp`: extension registry for the public GitHub and Actions adapters and planned Chromium NX2 adapter.
-- `src/github_lookup.cpp`, `src/github_state.hpp`: bounded public GitHub metadata, workflow run and job transport, strict identifier validation, JSON parsing and session state.
+- `src/github_lookup.cpp`, `src/github_state.hpp`: bounded GitHub metadata, workflow run and job transport, strict identifier validation, JSON parsing and session state.
+- `src/github_session.cpp`: non-copyable, repository-bound session credential and explicit buffer wiping.
 - `src/github_state.cpp`: portable UTC timestamp validation and run/job/step elapsed time.
 - `src/font_atlas.hpp`: embedded antialiased ASCII and accented Latin-1 fonts; see `FONT-LICENSE.txt`.
 - `tools/make_fonts.py`: reproducible font atlas generator (optional; Python Pillow and DejaVu fonts required).
@@ -388,7 +402,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores 
 1. Validate rendering, keyboard, TLS trust and normal exit on physical Switch 2.
 2. Validate asynchronous curl support and local profile persistence on hardware.
 3. Validate the SSH identity check on hardware; desktop loopback integration is complete.
-4. Validate the public GitHub repository and Actions run browsers on hardware, including job/step detail, then evaluate secure authentication and pagination.
+4. Validate the public GitHub repository and Actions run browsers on hardware, including job/step detail, then validate the optional fine-grained token session and evaluate pagination.
 5. Evaluate Chromium NX2 compatibility and a separate browser handoff; do not assume an embeddable engine or supported launcher.
 6. Evaluate authenticated read-only OpenShift/Kubernetes, AWS and Azure integrations using official APIs and temporary credentials.
 
@@ -400,7 +414,7 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 26 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. GitHub repository, runs, jobs, steps, timing and fail-closed initialization tests also pass. Recreate the twenty-eight README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
+The 26 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. GitHub repository, runs, jobs, steps, session scoping, timing and fail-closed initialization tests also pass. Recreate the thirty README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
 
 ```bash
 bash tests/ssh_integration.sh
