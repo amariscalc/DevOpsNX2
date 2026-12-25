@@ -39,15 +39,36 @@ int main(int argc,char** argv) {
     actions.complete=true;actions.status=200;actions.message="Illustrative desktop result / no request made.";
     actions.workflows.total="26";
     actions.workflows.items={
-        {"Build and test","main","26","push","completed","success","2024-12-01T14:00:00Z","2024-12-01T14:04:36Z"},
-        {"Release preview","feature/demo","25","pull_request","in_progress","","2024-12-01T13:55:00Z","2024-12-01T13:55:30Z"},
-        {"Lint checks","main","24","push","completed","failure","2024-12-01T13:00:00Z","2024-12-01T13:01:25Z"},
-        {"Build and test","main","23","push","completed","success","2024-12-01T12:00:00Z","2024-12-01T12:03:02Z"},
-        {"Publish docs","docs","22","push","completed","cancelled","2024-12-01T11:30:00Z","2024-12-01T11:30:40Z"}};
+        {"Build and test","main","26","push","completed","success","2024-12-01T14:00:00Z","2024-12-01T14:04:36Z","123456789"},
+        {"Release preview","feature/demo","25","pull_request","in_progress","","2024-12-01T13:55:00Z","2024-12-01T13:55:30Z","123456790"},
+        {"Build matrix","main","24","push","completed","failure","2024-12-01T13:00:00Z","2024-12-01T13:04:36Z","123456791"},
+        {"Build and test","main","23","push","completed","success","2024-12-01T12:00:00Z","2024-12-01T12:03:02Z","123456792"},
+        {"Publish docs","docs","22","push","completed","cancelled","2024-12-01T11:30:00Z","2024-12-01T11:30:40Z","123456793"}};
     draw_actions(c,"demo-owner/demo-repo",actions,0);
     if(!save(c,base+"/actions-result.ppm"))return 1;
     draw_actions(c,"demo-owner/demo-repo",actions,2);
     if(!save(c,base+"/actions-failure.ppm"))return 1;
+    GitHubState jobs;
+    draw_jobs(c,"demo-owner/demo-repo",actions.workflows.items[2],jobs,0,0);
+    if(!save(c,base+"/jobs.ppm"))return 1;
+    jobs.complete=true;jobs.status=200;jobs.message="Illustrative desktop result / no request made.";
+    jobs.jobs.total="3";
+    jobs.jobs.items={
+        {"Linux / build","completed","success","2024-12-01T13:00:00Z","2024-12-01T13:04:36Z",{
+            {"Set up job","1","completed","success","2024-12-01T13:00:00Z","2024-12-01T13:00:12Z"},
+            {"Checkout","2","completed","success","2024-12-01T13:00:12Z","2024-12-01T13:00:30Z"},
+            {"Compile","3","completed","success","2024-12-01T13:00:30Z","2024-12-01T13:03:36Z"},
+            {"Unit tests","4","completed","success","2024-12-01T13:03:36Z","2024-12-01T13:04:25Z"},
+            {"Cleanup","5","completed","success","2024-12-01T13:04:25Z","2024-12-01T13:04:36Z"}}},
+        {"Windows / build","completed","failure","2024-12-01T13:00:00Z","2024-12-01T13:02:00Z",{
+            {"Set up job","1","completed","success","2024-12-01T13:00:00Z","2024-12-01T13:00:10Z"},
+            {"Compile","2","completed","failure","2024-12-01T13:00:10Z","2024-12-01T13:02:00Z"},
+            {"Unit tests","3","completed","skipped","",""}}},
+        {"Package artifacts","completed","skipped","","",{}}};
+    draw_jobs(c,"demo-owner/demo-repo",actions.workflows.items[2],jobs,0,2);
+    if(!save(c,base+"/jobs-result.ppm"))return 1;
+    draw_jobs(c,"demo-owner/demo-repo",actions.workflows.items[2],jobs,1,1);
+    if(!save(c,base+"/jobs-failure.ppm"))return 1;
     DiagnosticSnapshot diag;
     draw_diagnostics(c,true,true,"Not checked (Y to refresh)",diag);
     if(!save(c,base+"/diagnostics.ppm")) return 1;
@@ -58,7 +79,7 @@ int main(int argc,char** argv) {
     diag=DiagnosticSnapshot{};diag.state=CheckState::Failed;diag.dns_ms=26;diag.tcp_ms=58;diag.total_ms=168;diag.curl_code=60;diag.phase="Failed";diag.message="Illustrative desktop result. Certificate validation failed.";
     draw_diagnostics(c,true,true,"Local IPv4: 192.0.2.10",diag);
     if(!save(c,base+"/diagnostics-failure.ppm")) return 1;
-    std::deque<Entry> log{{"DevOpsNX2 0.1.4",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.1.5",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;

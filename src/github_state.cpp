@@ -16,12 +16,13 @@ bool timestamp(const std::string& s,int64_t& t){
     t=(n+d-1)*86400+h*3600+mi*60+sec;return true;
 }
 }
-std::string workflow_elapsed(const WorkflowRun& r){
+std::string completed_elapsed(const std::string& status,const std::string& started,const std::string& completed){
     int64_t a=0,b=0;
-    if(r.status!="completed"||!timestamp(r.started,a)||!timestamp(r.updated,b)||b<a)return "--";
+    if(status!="completed"||!timestamp(started,a)||!timestamp(completed,b)||b<a)return "--";
     auto seconds=b-a;
     if(seconds>=3600)return std::to_string(seconds/3600)+"h "+std::to_string((seconds/60)%60)+"m";
     if(seconds>=60)return std::to_string(seconds/60)+"m "+std::to_string(seconds%60)+"s";
     return std::to_string(seconds)+"s";
 }
+std::string workflow_elapsed(const WorkflowRun& r){return completed_elapsed(r.status,r.started,r.updated);}
 }

@@ -17,7 +17,7 @@ Reply dispatch(std::string_view line) {
         "net        Show local network state", "diagnostics Open graphical network checks", "tls        Verify HTTPS to example.com", "tls sync   Allow blocking DNS fallback",
         "status     Show runtime and TLS backend", "profiles   Open local profile manager", "ssh check  Verify a lab server identity", "ssh status Show SSH backend", "catalog    Browse offline cloud command references", "github     Browse public GitHub repository metadata", "actions    Browse public GitHub Actions runs", "providers  List planned service modules", "clear      Clear the terminal",
         "exit       Close DevOpsNX2", "Use <provider> help for module details."}};
-    if (line == "version") return {Action::None, {"DevOpsNX2 0.1.4 | workspace preview"}};
+    if (line == "version") return {Action::None, {"DevOpsNX2 0.1.5 | workspace preview"}};
     if (line == "clear") return {Action::Clear, {}};
     if (line == "exit") return {Action::Exit, {}};
     if (line == "diagnostics") return {Action::Diagnostics, {}};
@@ -40,7 +40,7 @@ Reply dispatch(std::string_view line) {
     for (auto& p : providers()) {
         if (line == std::string(p.name) + " help" || line == p.name)
             return {Action::None, {std::string(p.description) + " [not connected]",
-                std::string("Planned: ") + p.future, "No credentials or sessions are accepted in 0.1.4."}};
+                std::string("Planned: ") + p.future, "No credentials or sessions are accepted in 0.1.5."}};
     }
     if(const auto* ref=find_reference(std::string(line))) return {Action::None,reference_lines(*ref)};
     return {Action::None, {"Unknown or unavailable command. Type help."}};

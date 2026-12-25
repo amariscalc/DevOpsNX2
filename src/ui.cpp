@@ -53,7 +53,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.1.4",ink,raised);
+    badge(c,1058,25,"v0.1.5",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub"};
@@ -268,7 +268,55 @@ void draw_actions(Canvas& c,const std::string& target,const GitHubState& state,s
         c.text(882,590,"Approx. elapsed: "+workflow_elapsed(r),ink,Font::Body,350);
     }else paragraph(c,882,398,350,"Select a run with Up / Down to inspect timestamps and its reported outcome.",muted,3);
     if(state.busy)hints(c,{{"B","Cancel request"},{"+","Exit"}});
-    else hints(c,{{"D-pad","Select"},{"X","Edit repo"},{"A","Fetch / refresh"},{"Y","Repository"},{"B","Back"},{"+","Exit"}});
+    else hints(c,{{"D-pad","Select"},{"X","Edit repo"},{"A","Refresh"},{"ZR","Jobs"},{"Y","Repository"},{"B","Back"},{"+","Exit"}});
+}
+void draw_jobs(Canvas& c,const std::string& target,const WorkflowRun& run,const GitHubState& state,size_t job,size_t step){
+    shell(c,Screen::GitHub);
+    section(c,"Workflow jobs",target+" / run #"+run.number+" / read-only");
+    block(c,268,182,988,78);
+    c.text(285,194,run.name.empty()?"Workflow #"+run.number:run.name,ink,Font::Strong,690);
+    c.text(285,225,state.message.empty()?"Press A to fetch jobs.":state.message,state.complete?green:muted,Font::Small,950);
+    if(state.status)c.text(1050,194,"HTTP "+std::to_string(state.status),muted,Font::Small,180);
+    const auto& jobs=state.jobs.items;
+    auto outcome=[](const std::string& status,const std::string& conclusion){return status=="completed"&&!conclusion.empty()?conclusion:status;};
+    auto color=[](const std::string& s){return s=="success"?green:s=="failure"||s=="timed_out"?red:s=="in_progress"||s=="queued"?amber:muted;};
+    block(c,268,272,379,360);block(c,659,272,597,360);
+    c.text(285,284,state.complete?"JOBS / "+std::to_string(jobs.size())+" of "+state.jobs.total:"JOBS",muted,Font::Small,345);
+    c.text(676,284,"STEPS",muted,Font::Small,550);
+    if(jobs.empty())paragraph(c,285,322,340,state.complete?"No jobs returned.":"Open a public run and fetch its latest-attempt jobs.",muted,4);
+    for(size_t i=0;i<jobs.size()&&i<github_job_limit;++i){
+        const auto& item=jobs[i];int y=312+int(i)*48;
+        focus(c,280,y,355,44,i==job);
+        c.text(291,y+2,item.name,ink,Font::Body,330);
+        auto result=outcome(item.status,item.conclusion);
+        c.text(291,y+25,result,color(result),Font::Small,330);
+    }
+    if(job<jobs.size()){
+        const auto& item=jobs[job];
+        c.text(285,566,"Job elapsed: "+completed_elapsed(item.status,item.started,item.completed),ink,Font::Body,345);
+        c.text(285,595,"L / R selects a job",muted,Font::Small,345);
+        c.text(676,311,item.name,ink,Font::Strong,560);
+        const auto& steps=item.steps;
+        if(steps.empty())paragraph(c,676,355,550,"No steps reported for this job.",muted,3);
+        else{
+            size_t current=std::min(step,steps.size()-1),first=(current/5)*5;
+            c.text(676,342,"STEP / "+std::to_string(current+1)+" of "+std::to_string(steps.size()),muted,Font::Small,365);
+            c.text(1080,342,"ELAPSED",muted,Font::Small,158);
+            for(size_t i=first;i<steps.size()&&i<first+5;++i){
+                const auto& v=steps[i];int y=367+int(i-first)*40;
+                focus(c,670,y,574,37,i==current);
+                auto result=outcome(v.status,v.conclusion);
+                c.text(681,y+7,v.number+". "+v.name,ink,Font::Small,290);
+                c.text(975,y+7,result,color(result),Font::Small,100);
+                c.text(1080,y+7,completed_elapsed(v.status,v.started,v.completed),muted,Font::Small,150);
+            }
+            const auto& v=steps[current];
+            c.text(676,578,"Started UTC: "+(v.started.empty()?std::string("--"):v.started),muted,Font::Small,550);
+            c.text(676,601,"Ended UTC: "+(v.completed.empty()?std::string("--"):v.completed),muted,Font::Small,550);
+        }
+    }else paragraph(c,676,325,550,"Select a job to inspect its steps, outcome and timestamps.",muted,3);
+    if(state.busy)hints(c,{{"B","Cancel request"},{"+","Exit"}});
+    else hints(c,{{"L/R","Job"},{"Up/Down","Step"},{"A","Refresh"},{"B","Back to runs"},{"+","Exit"}});
 }
 void draw_diagnostics(Canvas& c,bool socket_ready,bool https_ready,const std::string& local,const DiagnosticSnapshot& r) {
     shell(c,Screen::Diagnostics);

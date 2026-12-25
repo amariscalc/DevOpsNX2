@@ -7,15 +7,28 @@ struct RepositoryInfo {
     std::string name, description, branch, language;
     std::string stars, forks, issues;
 };
-enum class GitHubView { Repository, Actions };
+enum class GitHubView { Repository, Actions, Jobs };
 constexpr std::size_t github_run_limit=5;
+constexpr std::size_t github_job_limit=5;
+constexpr std::size_t github_step_limit=200;
 constexpr std::size_t github_actions_body_limit=512*1024;
 struct WorkflowRun {
-    std::string name, branch, number, event, status, conclusion, started, updated;
+    std::string name, branch, number, event, status, conclusion, started, updated, id;
 };
 struct WorkflowRuns {
     std::string total;
     std::vector<WorkflowRun> items;
+};
+struct WorkflowStep {
+    std::string name, number, status, conclusion, started, completed;
+};
+struct WorkflowJob {
+    std::string name, status, conclusion, started, completed;
+    std::vector<WorkflowStep> steps;
+};
+struct WorkflowJobs {
+    std::string total;
+    std::vector<WorkflowJob> items;
 };
 struct GitHubState {
     bool busy=false, complete=false;
@@ -23,7 +36,11 @@ struct GitHubState {
     std::string message;
     RepositoryInfo repo;
     WorkflowRuns workflows;
+    WorkflowJobs jobs;
 };
+bool valid_run_id(const std::string&);
+std::string completed_elapsed(const std::string& status,const std::string& started,const std::string& completed);
+bool parse_jobs(const std::string&,const std::string& run_id,WorkflowJobs&);
 bool valid_repo_target(const std::string&);
 std::string workflow_elapsed(const WorkflowRun&);
 bool parse_workflows(const std::string&,const std::string& target,WorkflowRuns&);

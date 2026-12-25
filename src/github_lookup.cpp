@@ -111,18 +111,19 @@ bool read_run(Json& j,const std::string& target,WorkflowRun& r){
     unsigned seen=0;
     do{
         std::string key;if(!j.string(key)||!j.token(':'))return false;
-        const char* names[]={"name","head_branch","run_number","event","status","conclusion","run_started_at","updated_at","repository"};
+        const char* names[]={"name","head_branch","run_number","event","status","conclusion","run_started_at","updated_at","repository","id"};
         std::string* fields[]={&r.name,&r.branch,&r.number,&r.event,&r.status,&r.conclusion,&r.started,&r.updated};
-        unsigned n=0;while(n<9&&key!=names[n])++n;
-        if(n==9){if(!j.skip())return false;continue;}
+        unsigned n=0;while(n<10&&key!=names[n])++n;
+        if(n==10){if(!j.skip())return false;continue;}
         if(seen&(1u<<n))return false;
         seen|=1u<<n;
         if(n==8){if(!public_identity(j,target))return false;}
+        else if(n==9){if(!unsigned_number(j,r.id)||!valid_run_id(r.id))return false;}
         else if(n==2){if(!unsigned_number(j,*fields[n]))return false;}
         else if((n==0||n==1||n==5||n==6||n==7)&&j.literal("null"))fields[n]->clear();
         else if(!j.string(*fields[n]))return false;
     }while(j.token(','));
-    constexpr unsigned required=(1u<<2)|(1u<<3)|(1u<<4)|(1u<<5)|(1u<<8);
+    constexpr unsigned required=(1u<<2)|(1u<<3)|(1u<<4)|(1u<<5)|(1u<<8)|(1u<<9);
     return j.token('}')&&(seen&required)==required&&!r.event.empty()&&!r.status.empty()&&r.number!="0";
 }
 
@@ -154,26 +155,104 @@ bool parse_workflows(const std::string& body,const std::string& target,WorkflowR
     if(j.p!=body.size()||!count||!items||std::stoull(runs.total)<runs.items.size())return false;
     out=std::move(runs);return true;
 }
+bool valid_run_id(const std::string& id){
+    return !id.empty()&&id.size()<=15&&id[0]!='0'&&id.find_first_not_of("0123456789")==std::string::npos;
+}
+namespace {
+bool read_step(Json& j,WorkflowStep& step){
+    if(!j.token('{'))return false;
+    unsigned seen=0;
+    do{
+        std::string key;if(!j.string(key)||!j.token(':'))return false;
+        const char* names[]={"name","number","status","conclusion","started_at","completed_at"};
+        std::string* fields[]={&step.name,&step.number,&step.status,&step.conclusion,&step.started,&step.completed};
+        unsigned n=0;while(n<6&&key!=names[n])++n;
+        if(n==6){if(!j.skip())return false;continue;}
+        if(seen&(1u<<n))return false;
+        seen|=1u<<n;
+        if(n==1){if(!unsigned_number(j,step.number)||!valid_run_id(step.number))return false;}
+        else if(n>=3&&j.literal("null"))fields[n]->clear();
+        else if(!j.string(*fields[n]))return false;
+    }while(j.token(','));
+    return j.token('}')&&(seen&15)==15&&!step.name.empty()&&!step.status.empty();
+}
+bool read_job(Json& j,const std::string& expected,WorkflowJob& job){
+    if(!j.token('{'))return false;
+    unsigned seen=0;
+    do{
+        std::string key;if(!j.string(key)||!j.token(':'))return false;
+        const char* names[]={"name","status","conclusion","started_at","completed_at","run_id","steps"};
+        std::string* fields[]={&job.name,&job.status,&job.conclusion,&job.started,&job.completed};
+        unsigned n=0;while(n<7&&key!=names[n])++n;
+        if(n==7){if(!j.skip())return false;continue;}
+        if(seen&(1u<<n))return false;
+        seen|=1u<<n;
+        if(n==5){std::string id;if(!unsigned_number(j,id)||id!=expected)return false;}
+        else if(n==6){
+            if(j.literal("null"))continue;
+            if(!j.token('['))return false;
+            if(!j.token(']')){
+                do{
+                    WorkflowStep step;
+                    if(job.steps.size()>=github_step_limit||!read_step(j,step))return false;
+                    job.steps.push_back(std::move(step));
+                }while(j.token(','));
+                if(!j.token(']'))return false;
+            }
+        }else if(n>=2&&j.literal("null"))fields[n]->clear();
+        else if(!j.string(*fields[n]))return false;
+    }while(j.token(','));
+    return j.token('}')&&(seen&39)==39&&!job.name.empty()&&!job.status.empty();
+}
+}
+bool parse_jobs(const std::string& body,const std::string& run_id,WorkflowJobs& out){
+    if(body.size()>github_actions_body_limit||!valid_run_id(run_id))return false;
+    Json j{body};WorkflowJobs jobs;bool count=false,items=false;
+    if(!j.token('{'))return false;
+    do{
+        std::string key;if(!j.string(key)||!j.token(':'))return false;
+        if(key=="total_count"){
+            if(count||!unsigned_number(j,jobs.total))return false;
+            count=true;
+        }else if(key=="jobs"){
+            if(items||!j.token('['))return false;
+            items=true;
+            if(!j.token(']')){
+                do{
+                    WorkflowJob job;
+                    if(jobs.items.size()>=github_job_limit||!read_job(j,run_id,job))return false;
+                    jobs.items.push_back(std::move(job));
+                }while(j.token(','));
+                if(!j.token(']'))return false;
+            }
+        }else if(!j.skip())return false;
+    }while(j.token(','));
+    if(!j.token('}'))return false;
+    j.ws();
+    if(j.p!=body.size()||!count||!items||std::stoull(jobs.total)<jobs.items.size())return false;
+    out=std::move(jobs);return true;
+}
 void GitHubLookup::reset(){
     if(attached_)curl_multi_remove_handle(multi_,easy_);
     attached_=false;
     if(easy_)curl_easy_cleanup(easy_);
     if(multi_)curl_multi_cleanup(multi_);
     if(headers_)curl_slist_free_all(headers_);
-    easy_=nullptr;multi_=nullptr;headers_=nullptr;body_.clear();target_.clear();state_.busy=false;
+    easy_=nullptr;multi_=nullptr;headers_=nullptr;body_.clear();target_.clear();run_id_.clear();state_.busy=false;
 }
 void GitHubLookup::fail(const std::string& msg){state_.message=msg;reset();}
 size_t GitHubLookup::receive(char* data,size_t size,size_t count,void* self){
     auto* lookup=static_cast<GitHubLookup*>(self);
     auto& body=lookup->body_;
-    const size_t limit=lookup->view_==GitHubView::Actions?github_actions_body_limit:131072;
+    const size_t limit=lookup->view_!=GitHubView::Repository?github_actions_body_limit:131072;
     if(size&&count>(limit-body.size())/size)return 0;
     body.append(data,size*count);return size*count;
 }
-void GitHubLookup::start(const std::string& target,const char* ca,GitHubView view){
+void GitHubLookup::start(const std::string& target,const char* ca,GitHubView view,const std::string& run_id){
     if(active())return;
     state_={};view_=view;
     if(!valid_repo_target(target)){fail("Enter a valid public owner/repository identifier.");return;}
+    if(view==GitHubView::Jobs&&!valid_run_id(run_id)){fail("Invalid workflow run identifier.");return;}
     FILE* f=ca?std::fopen(ca,"rb"):nullptr;
     if(!f){fail("CA bundle unavailable. No request sent.");return;}
     bool nonempty=std::fgetc(f)!=EOF;std::fclose(f);
@@ -187,16 +266,17 @@ void GitHubLookup::start(const std::string& target,const char* ca,GitHubView vie
     if(!h){fail("Cannot initialize headers.");return;}headers_=h;
     target_=target;std::string url="https://api.github.com/repos/"+target;
     if(view_==GitHubView::Actions)url+="/actions/runs?per_page=5&page=1";
+    if(view_==GitHubView::Jobs){run_id_=run_id;url+="/actions/runs/"+run_id_+"/jobs?filter=latest&per_page=5&page=1";}
     CURLcode rc=CURLE_OK;
     auto opt=[&](CURLoption k,auto v){if(rc==CURLE_OK)rc=curl_easy_setopt(easy_,k,v);};
     opt(CURLOPT_URL,url.c_str());opt(CURLOPT_HTTPGET,1L);
-    opt(CURLOPT_USERAGENT,"DevOpsNX2/0.1.4");opt(CURLOPT_HTTPHEADER,headers_);
+    opt(CURLOPT_USERAGENT,"DevOpsNX2/0.1.5");opt(CURLOPT_HTTPHEADER,headers_);
     opt(CURLOPT_SSL_VERIFYPEER,1L);opt(CURLOPT_SSL_VERIFYHOST,2L);opt(CURLOPT_SSLVERSION,CURL_SSLVERSION_TLSv1_2);
     opt(CURLOPT_CAINFO,ca);opt(CURLOPT_FOLLOWLOCATION,0L);opt(CURLOPT_PROXY,"");opt(CURLOPT_NETRC,long(CURL_NETRC_IGNORED));
     opt(CURLOPT_CONNECTTIMEOUT_MS,5000L);opt(CURLOPT_TIMEOUT_MS,10000L);opt(CURLOPT_NOSIGNAL,1L);
     opt(CURLOPT_WRITEFUNCTION,receive);opt(CURLOPT_WRITEDATA,this);
     if(rc!=CURLE_OK||curl_multi_add_handle(multi_,easy_)!=CURLM_OK){fail("HTTPS configuration failed.");return;}
-    attached_=true;state_.busy=true;state_.message=view_==GitHubView::Actions?"Requesting public workflow runs...":"Requesting public repository metadata...";
+    attached_=true;state_.busy=true;state_.message=view_==GitHubView::Jobs?"Requesting workflow jobs...":view_==GitHubView::Actions?"Requesting public workflow runs...":"Requesting public repository metadata...";
 }
 void GitHubLookup::tick(){
     if(!active())return;
@@ -208,8 +288,11 @@ void GitHubLookup::tick(){
         if(msg->msg!=CURLMSG_DONE)continue;
         curl_easy_getinfo(easy_,CURLINFO_RESPONSE_CODE,&state_.status);
         if(msg->data.result!=CURLE_OK){fail(std::string("HTTPS failed: ")+curl_easy_strerror(msg->data.result));return;}
-        if(state_.status!=200){fail(state_.status==404?"Public repository not found.":state_.status==403||state_.status==429?"Access denied or public API rate limit.":"Unexpected HTTP response.");return;}
-        if(view_==GitHubView::Actions){
+        if(state_.status!=200){fail(state_.status==404?"Public resource not found.":state_.status==403||state_.status==429?"Access denied or public API rate limit.":"Unexpected HTTP response.");return;}
+        if(view_==GitHubView::Jobs){
+            if(!parse_jobs(body_,run_id_,state_.jobs)){fail("Unexpected workflow job metadata.");return;}
+            state_.message="Jobs received over verified HTTPS.";
+        }else if(view_==GitHubView::Actions){
             if(!parse_workflows(body_,target_,state_.workflows)){fail("Unexpected workflow run metadata.");return;}
             state_.message="Workflow runs received over verified HTTPS.";
         }else{
