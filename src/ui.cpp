@@ -78,7 +78,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
     c.text(887,32,"@amariscalc",cyan,Font::Body,155);
-    badge(c,1058,25,"v0.2.5",ink,raised);
+    badge(c,1058,25,"v0.2.6",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters","Cloud"};
@@ -241,6 +241,41 @@ void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
     }
     hints(c,{{"D-pad","Navigate"},{ "A","Open"},{"X","GitHub"},{"Y","Clusters"},{ "Touch","Select a section"},{"+","Exit"}});
 }
+void draw_cloud_connection(Canvas& c,const CloudConnection& cfg,CloudEndpoint endpoint,const DiagnosticSnapshot& r,const std::string& notice){
+    shell(c,Screen::Cloud);
+    section(c,std::string(cloud_provider_name(cfg.provider))+" connection","Public cloud / HTTPS preflight only / no sign-in");
+    field(c,268,175,488,"ACTIVE PROFILE",cfg.profile.empty()?"No matching profile":cfg.profile,false);
+    block(c,768,175,488,70);c.text(783,183,"SESSION",muted,Font::Small,450);c.text(783,209,"Not signed in",amber,Font::Body,450);
+    if(cfg.provider==CloudProvider::AWS){
+        field(c,268,255,488,"IDENTITY CENTER REGION (X)",cfg.region.empty()?"Enter region":cfg.region,false);
+        field(c,768,255,488,"IDENTITY METHOD (PLANNED)","IAM Identity Center",false);
+    }else{
+        field(c,268,255,488,"ENTRA TENANT ID (X)",cfg.tenant.empty()?"Enter tenant GUID":cfg.tenant,false,Font::Small);
+        field(c,768,255,488,"APP CLIENT ID (Y)",cfg.client.empty()?"Enter approved client GUID":cfg.client,false,Font::Small);
+    }
+    const CloudEndpoint choices[]={CloudEndpoint::Identity,CloudEndpoint::ControlPlane};
+    for(size_t n=0;n<2;++n){
+        int x=268+500*int(n);bool on=choices[n]==endpoint;
+        focus(c,x,335,488,47,on);c.text(x+14,347,cloud_endpoint_label(cfg.provider,choices[n]),on?cyan:muted,Font::Body,460);
+    }
+    block(c,268,392,988,70);
+    c.text(282,400,"FIXED PROVIDER HTTPS TARGET",muted,Font::Small,950);
+    auto url=cloud_endpoint(cfg,endpoint);
+    c.text(282,426,url.empty()?"Configure matching profile and region first":url,ink,Font::Mono,950);
+    block(c,268,472,988,160);
+    const bool ok=r.state==CheckState::Complete,busy=r.state==CheckState::Running;
+    unsigned fg=ok?green:busy?cyan:r.state==CheckState::Failed?red:muted;
+    c.text(282,483,busy?"Checking TLS":ok?"HTTPS response received":r.phase,fg,Font::Strong,690);
+    if(r.http_status)c.text(1050,487,"HTTP "+std::to_string(r.http_status),muted,Font::Small,180);
+    const long values[]={r.dns_ms,r.tcp_ms,r.tls_ms,r.total_ms};
+    const char* labels[]={"DNS","TCP","TLS","Total"};
+    for(int k=0;k<4;++k){const int x=282+240*k;c.text(x,521,labels[k],muted,Font::Small,220);c.text(x,544,values[k]<0?"--":std::to_string(values[k])+" ms",ink,Font::Body,220);}
+    c.text(282,584,notice.empty()?(r.message.empty()?"A checks transport only. No account or resource access is tested.":r.message):notice,muted,Font::Small,950);
+    c.text(282,609,cloud_config_ready(cfg)?"Configuration format valid / authentication not implemented":"Configuration incomplete / no credentials accepted",muted,Font::Small,950);
+    if(busy)hints(c,{{"B","Cancel"},{"+","Exit"}});
+    else if(cfg.provider==CloudProvider::AWS)hints(c,{{"X","Region"},{"L/R","Endpoint"},{"A","Check HTTPS"},{"B","Inventory"},{"+","Exit"}});
+    else hints(c,{{"X","Tenant"},{"Y","Client ID"},{"L/R","Endpoint"},{"A","Check HTTPS"},{"B","Inventory"},{"+","Exit"}});
+}
 void draw_cloud(Canvas& c,const CloudBrowser& b,const std::string& active,const std::string& environment,const std::string& notice){
     shell(c,Screen::Cloud);
     const auto& s=b.snapshot();const auto rows=b.rows();const auto kinds=cloud_kinds(s.provider);
@@ -286,7 +321,7 @@ void draw_cloud(Canvas& c,const CloudBrowser& b,const std::string& active,const 
         c.text(923,584,std::to_string(selected+1)+" / "+std::to_string(rows.size())+" visible rows",muted,Font::Small,310);
     }else paragraph(c,923,430,310,"No resource selected.",muted,2);
     c.text(283,605,notice.empty()?"X loads an approved local TSV. Y resets demo.":notice,muted,Font::Small,610);
-    hints(c,{{"Left/Right","Provider"},{"L/R","Kind"},{"Up/Down","Select"},{"X","Load TSV"},{"Y","Demo"},{"B","Back"},{"+","Exit"}});
+    hints(c,{{"Left/Right","Provider"},{"L/R","Kind"},{"Up/Down","Select"},{"A","Connection"},{"X","Load TSV"},{"Y","Demo"},{"B","Back"},{"+","Exit"}});
 }
 void draw_cluster(Canvas& c,const ClusterBrowser& browser,const std::string& notice){
     shell(c,Screen::Cluster);

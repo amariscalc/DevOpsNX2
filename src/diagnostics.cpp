@@ -46,9 +46,18 @@ void TlsProbe::reset() {
     easy_=nullptr; multi_=nullptr; active_=false; error_[0]=0;
 }
 bool TlsProbe::start(const char* ca_path, Lines& messages, bool allow_sync_dns) {
+    return start_url("https://example.com/",ca_path,messages,allow_sync_dns);
+}
+bool TlsProbe::start_cloud(const CloudConnection& config,CloudEndpoint endpoint,const char* ca,Lines& messages){
+    if(active_){messages={"TLS check already active."};return false;}
+    const auto url=cloud_endpoint(config,endpoint);
+    if(url.empty()){messages={"Activate a matching profile and select a supported region."};unavailable(messages.front());return false;}
+    return start_url(url,ca,messages,false);
+}
+bool TlsProbe::start_url(const std::string& url,const char* ca_path, Lines& messages, bool allow_sync_dns) {
     messages.clear();
     if (active_) { messages={"TLS check already active."}; return false; }
-    snapshot_=DiagnosticSnapshot{};
+    snapshot_=DiagnosticSnapshot{};target_=url;
     auto reject=[&](Lines reason) {
         messages=std::move(reason); unavailable(messages.front()); return false;
     };
@@ -73,7 +82,7 @@ bool TlsProbe::start(const char* ca_path, Lines& messages, bool allow_sync_dns) 
         if (rc==CURLE_OK) rc=curl_easy_setopt(easy_,key,value);
     };
     option(CURLOPT_ERRORBUFFER,error_);
-    option(CURLOPT_URL,"https://example.com/");
+    option(CURLOPT_URL,target_.c_str());
     option(CURLOPT_NOBODY,1L);
     option(CURLOPT_WRITEFUNCTION,discard);
     option(CURLOPT_SSL_VERIFYPEER,1L);
@@ -82,6 +91,8 @@ bool TlsProbe::start(const char* ca_path, Lines& messages, bool allow_sync_dns) 
     option(CURLOPT_CAINFO,ca_path);
     option(CURLOPT_FOLLOWLOCATION,0L);
     option(CURLOPT_PROXY,"");
+    option(CURLOPT_NETRC,long(CURL_NETRC_IGNORED));
+    option(CURLOPT_VERBOSE,0L);
     option(CURLOPT_CONNECTTIMEOUT_MS,5000L);
     option(CURLOPT_TIMEOUT_MS,8000L);
     option(CURLOPT_NOSIGNAL,1L);
@@ -90,7 +101,7 @@ bool TlsProbe::start(const char* ca_path, Lines& messages, bool allow_sync_dns) 
     if (mrc!=CURLM_OK) { reset(); return reject({std::string("Unable to start HTTPS: ")+curl_multi_strerror(mrc)}); }
     attached_=true; active_=true;
     snapshot_.state=CheckState::Running; snapshot_.phase="DNS / CONNECT"; snapshot_.message="Checking the fixed HTTPS endpoint.";
-    messages={"Checking example.com via verified HTTPS. B cancels."};
+    messages={"Checking "+target_+" via verified HTTPS. B cancels."};
     if(!async_dns) messages.push_back("WARNING: DNS may block the UI until the resolver returns.");
     return true;
 }
@@ -128,7 +139,7 @@ Lines TlsProbe::finish(CURLcode result) const {
     curl_easy_getinfo(easy_,CURLINFO_CONNECT_TIME,&tcp);
     curl_easy_getinfo(easy_,CURLINFO_APPCONNECT_TIME,&tls);
     curl_easy_getinfo(easy_,CURLINFO_TOTAL_TIME,&total);
-    Lines out{"Target: https://example.com/ (HEAD; no credentials)"};
+    Lines out{"Target: "+target_+" (HEAD; no credentials)"};
     if (result==CURLE_OK) {
         out.push_back("TLS certificate and hostname verified.");
         out.push_back("HTTP status: "+std::to_string(status));

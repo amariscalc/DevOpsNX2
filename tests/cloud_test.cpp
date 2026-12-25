@@ -1,4 +1,5 @@
 #include "cloud_inventory.hpp"
+#include "cloud_connection.hpp"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -28,5 +29,17 @@ int main(int argc,char** argv){
     b.replace(demo_cloud(CloudProvider::Azure));assert(b.rows().size()==6&&b.snapshot().provider==CloudProvider::Azure);
     assert(parse_cloud_inventory(header,p,"Demo cloud",s,notice)&&s.items.empty());
     b.replace(s);b.move(1);assert(b.rows().empty()&&b.selected()==0);
+    CloudConnection cfg;cfg.profile="Demo cloud";cfg.region="eu-west-1";
+    assert(cloud_config_ready(cfg));
+    assert(cloud_endpoint(cfg,CloudEndpoint::Identity)=="https://oidc.eu-west-1.amazonaws.com/");
+    assert(cloud_endpoint(cfg,CloudEndpoint::ControlPlane)=="https://sts.eu-west-1.amazonaws.com/");
+    cfg.region="evil.example";assert(!cloud_config_ready(cfg)&&cloud_endpoint(cfg,CloudEndpoint::Identity).empty());
+    cfg.provider=CloudProvider::Azure;
+    assert(cloud_endpoint(cfg,CloudEndpoint::Identity)=="https://login.microsoftonline.com/");
+    assert(cloud_endpoint(cfg,CloudEndpoint::ControlPlane)=="https://management.azure.com/");
+    assert(!cloud_config_ready(cfg));
+    cfg.tenant="00000000-0000-0000-0000-000000000001";cfg.client="00000000-0000-0000-0000-000000000002";
+    assert(cloud_config_ready(cfg)&&!valid_cloud_guid("00000000-0000-0000-0000-000000000000")&&!valid_cloud_guid("https://example.invalid"));
+    cfg.profile.clear();assert(cloud_endpoint(cfg,CloudEndpoint::Identity).empty());
     std::cout<<"Cloud inventory: profile binding, bounded imports, row validation and navigation passed\n";
 }

@@ -33,6 +33,16 @@ int main(int argc,char** argv) {
         } else {
             check(!p.start(argv[1],output)); check(!p.active());
         }
+        CloudConnection cfg;cfg.profile="Demo";cfg.region="eu-west-1";
+        check(!p.start_cloud(cfg,CloudEndpoint::Identity,nullptr,output));
+        check(p.snapshot().state==CheckState::Unavailable);
+        if(info&&(info->features&CURL_VERSION_SSL)&&(info->features&CURL_VERSION_ASYNCHDNS)){
+            check(p.start_cloud(cfg,CloudEndpoint::Identity,argv[1],output));
+            check(output[0].find("oidc.eu-west-1.amazonaws.com")!=std::string::npos);
+            check(p.cancel(output)); // never tick, no network
+        }
+        cfg.region="bad.example";check(!p.start_cloud(cfg,CloudEndpoint::ControlPlane,argv[1],output));
+        check(!p.active());p.clear_result();check(p.snapshot().state==CheckState::Idle);
         p.unavailable("Fixture unavailable");
         check(p.snapshot().state==CheckState::Unavailable && p.snapshot().message=="Fixture unavailable");
         check(!runtime_status().empty());

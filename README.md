@@ -19,7 +19,7 @@ DevOpsNX2 is a C++17 and SDL2 application built with libounce for an existing, w
 | GitHub Actions | Recent workflow runs, jobs and steps, status and elapsed time (read-only) |
 | Terminal / diagnostics | Native software keyboard, command palette, local IPv4, verified HTTPS checks and timings |
 | SSH | Manual authorized lab server identity check, optional libssh2 |
-| AWS / Azure | Profile-bound offline inventory import, resource filters and CLI reference; no live API or cloud sign-in yet |
+| AWS / Azure | Profile-bound offline inventory, resource filters, CLI reference and verified HTTPS connection preflight; no authenticated API access yet |
 | Chromium NX2 | Planned browser integration |
 
 All screenshots are desktop renders created using the native C++ framebuffer renderer. They display fictional data, not a physical console run or real authenticated cloud response. Additional examples are in [docs/screenshots](docs/screenshots).
@@ -142,7 +142,21 @@ Copy a reviewed tab-separated file to `sdmc:/switch/DevOpsNX2/aws.tsv` or `sdmc:
 - Common snapshot states: Available, Running, Stopped, Pending, Failed, Unknown. These are manually normalized snapshot labels, not inferred cloud health.
 - Names and locations accept ASCII letters, numbers, dots, underscores and hyphens; up to 256 rows and 64 KiB. Duplicate rows, unknown kinds, invalid states, unexpected columns and provider/profile mismatches are rejected.
 
-Only include inventory metadata you are authorized to keep on microSD. Do not copy credentials, tokens, private keys, connection strings or raw API responses. The parser does not verify the provenance or freshness of an offline file; a matching profile label is a local organization check, not an authorization check. This view makes no network requests and cannot establish AWS/Azure identity, discover resources, or modify cloud infrastructure.
+Only include inventory metadata you are authorized to keep on microSD. Do not copy credentials, tokens, private keys, connection strings or raw API responses. The parser does not verify the provenance or freshness of an offline file; a matching profile label is a local organization check, not an authorization check. The inventory view itself makes no network requests and cannot establish AWS/Azure identity, discover resources, or modify cloud infrastructure.
+
+### Cloud connection preflight
+
+| AWS setup | Azure setup |
+| --- | --- |
+| <img src="docs/screenshots/cloud-aws-connection.png" width="640" alt="AWS Identity Center region selection and preflight"> | <img src="docs/screenshots/cloud-azure-connection.png" width="640" alt="Azure tenant and client ID fields"> |
+
+<img src="docs/screenshots/cloud-preflight-result.png" width="1000" alt="Illustrative HTTPS transport response with no sign-in">
+
+Activate a matching cloud profile and press A in Cloud. For AWS, X sets a supported public-partition IAM Identity Center region. For Azure, X sets the tenant GUID and Y sets an approved application client GUID; these are optional for the public transport check and checked only for syntax. All setup fields are cleared when leaving this screen. No passwords, keys, tokens or client secrets are accepted.
+
+L/R chooses the identity or control endpoint, A explicitly sends an unauthenticated HTTPS HEAD, and B cancels or returns. The endpoints are generated from the supported AWS region list ([Identity Center](https://docs.aws.amazon.com/general/latest/gr/sso.html), [STS](https://docs.aws.amazon.com/general/latest/gr/sts.html)) or fixed public Azure ([Microsoft Entra](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code), [Azure Resource Manager](https://learn.microsoft.com/en-us/cli/azure/azure-cli-endpoints)). There is no custom URL, proxy, redirect following, credential exchange, account discovery or resource operation. The same CA verification, async DNS and timeouts as the diagnostics module apply.
+
+An HTTP response, including a 401/403/404 or redirect, can show successful HTTPS transport but not successful authentication, tenant validation, API capability or permissions. The UI always labels the session Not signed in. AWS Identity Center client registration and Azure administrator-approved public-client sign-in remain future work.
 
 ## Diagnostics and SSH
 
@@ -309,6 +323,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores 
 | `src/cluster_login.cpp`, `src/cluster_review.cpp` | Endpoint-bound sessions, verified TLS authentication, permission review and metadata transport |
 | `src/cluster_live.cpp`, `src/cluster_detail.cpp`, `src/cluster_access.cpp`, `src/cluster_snapshot.cpp` | Live metadata pagination, bounded named Table detail, permission decisions and offline summary model |
 | `src/github_lookup.cpp`, `src/github_session.cpp`, `src/github_state.cpp` | Repository-scoped read-only API client and view models |
+| `src/cloud_connection.cpp` | Cloud connection configuration and provider-specific fixed HTTPS preflight targets |
 | `src/cloud_inventory.cpp` | Bounded local cloud inventory parsing, provider/kind filters and profile-label matching |
 | `src/providers.cpp`, `src/integrations.hpp` | Provider integrations and extension registry |
 | `tools/` | Screenshot renderer, offline exporter, fonts, icon and NRO validation |
@@ -321,7 +336,7 @@ bash tools/screenshots.sh
 python3 tools/check_nro.py dist/switch/DevOpsNX2/DevOpsNX2.nro
 ```
 
-Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, run filters and completed-step counts, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation, including AWS/Azure inventory limits and profile matching. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
+Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, run filters and completed-step counts, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation, including AWS/Azure inventory limits, profile matching, endpoint construction and preflight cancellation. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
 
 Optional isolated OpenSSH handshake test (OpenSSH server, ssh-keygen, Python 3 and host libssh2 required):
 
