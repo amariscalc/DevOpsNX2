@@ -13,6 +13,8 @@ if pkg-config --exists libcurl; then
   "$tmp/diag" "$tmp/test-ca"
   "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src $(pkg-config --cflags libcurl) src/github_lookup.cpp src/github_session.cpp src/github_state.cpp tests/github_test.cpp $(pkg-config --libs libcurl) -o "$tmp/github"
   "$tmp/github" "$tmp/github-ca-fixture"
+  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src $(pkg-config --cflags libcurl) src/cluster_access.cpp src/cluster_review.cpp src/profiles.cpp src/github_session.cpp src/github_lookup.cpp src/github_state.cpp tests/cluster_review_test.cpp $(pkg-config --libs libcurl) -o "$tmp/review"
+  "$tmp/review"
 else
   echo "Skipping diagnostic lifecycle tests: libcurl development files missing"
 fi
@@ -29,6 +31,8 @@ fi
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/cluster_snapshot.cpp tests/cluster_test.cpp -o "$tmp/cluster"
 "$tmp/cluster" "$tmp/cluster.tsv"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/cluster_export_test.py
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/ui.cpp src/cluster_snapshot.cpp src/github_state.cpp src/command_palette.cpp src/core.cpp src/catalog.cpp src/providers.cpp src/profiles.cpp tests/ui_test.cpp -o "$tmp/ui"
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/cluster_access.cpp tests/cluster_access_test.cpp -o "$tmp/access"
+"$tmp/access"
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/ui.cpp src/cluster_access.cpp src/cluster_snapshot.cpp src/github_state.cpp src/command_palette.cpp src/core.cpp src/catalog.cpp src/providers.cpp src/profiles.cpp tests/ui_test.cpp -o "$tmp/ui"
 "$tmp/ui"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/nro_test.py

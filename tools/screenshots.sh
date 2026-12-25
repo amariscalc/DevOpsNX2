@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p docs/screenshots
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/ui.cpp src/cluster_snapshot.cpp src/github_state.cpp src/command_palette.cpp src/catalog.cpp src/core.cpp src/providers.cpp src/profiles.cpp tools/preview.cpp -o "$tmp/preview"
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/ui.cpp src/cluster_access.cpp src/cluster_snapshot.cpp src/github_state.cpp src/command_palette.cpp src/catalog.cpp src/core.cpp src/providers.cpp src/profiles.cpp tools/preview.cpp -o "$tmp/preview"
 "$tmp/preview" "$tmp"
 python3 - "$tmp" <<'PY'
 from PIL import Image

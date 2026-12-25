@@ -1,12 +1,12 @@
 # DevOpsNX2
 
-**Native DevOps workspace for Nintendo Switch 2 homebrew** · v0.1.8 source preview
+**Native DevOps workspace for Nintendo Switch 2 homebrew** · v0.1.9 source preview
 
-DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. The workspace combines a graphical terminal, connection profiles, custom environments, network diagnostics, offline CLI references, a read-only GitHub repository browser and a GitHub Actions run, job and step monitor, and an offline OpenShift/Kubernetes resource explorer. Public repositories work without credentials; an optional fine-grained GitHub token enables authorized private repository requests. Live AWS, Azure, OpenShift/Kubernetes and Chromium NX2 integrations remain development goals. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
+DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. The workspace combines a graphical terminal, connection profiles, custom environments, network diagnostics, offline CLI references, a read-only GitHub repository browser and a GitHub Actions run, job and step monitor, an offline OpenShift/Kubernetes resource explorer, and a live self-authorization review client. Public repositories work without credentials; an optional fine-grained GitHub token enables authorized private repository requests. Live AWS, Azure, cluster resource browsing and Chromium NX2 integration remain development goals. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
 ## Screenshots
 
-These screenshots are desktop renders produced by the same C++ framebuffer renderer used on the console. They show fictional profile names, addresses and fingerprints and do not represent a physical Nintendo Switch 2 run or an authenticated cloud session. Result screenshots are illustrative; SSH handshake states were independently tested with the desktop loopback fixture. The GitHub, Actions and jobs results use fictional metadata without a network request.
+These screenshots are desktop renders produced by the same C++ framebuffer renderer used on the console. They show fictional profile names, addresses and fingerprints and do not represent a physical Nintendo Switch 2 run or an authenticated cloud session. Result screenshots are illustrative; SSH handshake states were independently tested with the desktop loopback fixture. The GitHub, Actions, jobs and cluster permission review screenshots use fictional data without a network request.
 
 <img src="docs/screenshots/dashboard.png" width="1000" alt="Workspace dashboard with five tools and local readiness indicators">
 
@@ -44,14 +44,34 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | --- | --- |
 | <img src="docs/screenshots/catalog-aws.png" width="640" alt="Offline AWS CLI command reference with illustrative output"> | <img src="docs/screenshots/catalog-openshift.png" width="640" alt="Offline OpenShift CLI command reference"> |
 
-## New in 0.1.8 — expanded cluster resource explorer
+## New in 0.1.9 — live cluster permission review
+
+The application can ask the cluster authorization API about the connected user's own permissions through a [SelfSubjectAccessReview](https://kubernetes.io/docs/reference/kubernetes-api/definitions/self-subject-access-review-v1-authorization/). It submits only the selected namespace, resource kind and verb. A review does **not** read, create, update or delete that resource, and does not discover projects or list cluster resources. The server is the authority; the app has no hard-coded mapping from an environment category to a user's roles.
+
+1. In Connections, create/select an authorized OpenShift or Kubernetes profile with its trusted API hostname and port (set 6443 explicitly if required). Activate the profile.
+2. Open Clusters and press A to open Permissions. The exact HTTPS endpoint is shown before credentials are entered.
+3. Press X to enter a known namespace. Press Y to enter a short-lived access token issued for your own account and that cluster. Y again removes it. No token is stored in profiles, screenshots or logs. Do not enter production credentials in an unverified build.
+4. L/R selects one of seven supported resource kinds; ZL/ZR selects list, get, create, update or delete. A requests one review. There is no automatic permission scan. B cancels an active local request or leaves the screen; leaving clears the session.
+5. The result distinguishes Allowed, Not allowed, authentication rejection (401), forbidden review request (403), unavailable API and invalid/failed response. A denied review request is not a denied resource permission. Non-empty evaluation errors or conditional decisions are displayed as unknown. Every change of query clears its previous result.
+
+The review checks a namespace-wide resource kind and verb, not a named object, subresource, selector or admission policy. Named-object permissions may differ; even Allowed does not establish that a later operation will succeed. It does not retrieve Secret values or any resource body. The offline snapshot explorer is unchanged and remains separate.
+
+Transport requires TLS 1.2+, verified hostname and certificate, the bundled CA file, no redirects/proxy/netrc, async DNS and a bounded response. The token is held in an endpoint-bound session and cleared on exit; keyboard and application-owned token buffers are wiped on a best-effort basis, not a guarantee of system-wide memory erasure. Private CA import, SSO/OIDC login and token refresh are not implemented. The new network path is source-preview only; host tests exercise payload parsing, URL validation and fail-closed initialization using fictional fixtures, not a real authenticated cluster or console.
+
+| Permission review | Illustrative allowed response |
+| --- | --- |
+| <img src="docs/screenshots/cluster-review.png" width="640" alt="Profile-bound cluster permission review"> | <img src="docs/screenshots/cluster-review-allowed.png" width="640" alt="Fictional authorization review response"> |
+
+<img src="docs/screenshots/cluster-review-denied.png" width="1000" alt="Fictional denial of delete permission; no delete performed">
+
+## Changes in 0.1.8 — expanded cluster resource explorer
 
 - Seven resource tabs: Pods, Deployments, Services, Routes (OpenShift), PVCs, ConfigMaps and Secrets. L/R cycles across every tab.
 - Routes show reported admission, host, target service and TLS termination. A route is not contacted or opened automatically; admission is not a reachability test.
 - PVCs show phase, requested storage, reported capacity and storage class. ConfigMaps show immutability and key count when present in the approved export. Secrets show name, reported type and immutability only; the offline converter rejects Secret inputs containing `data` or `stringData` and never exports values or keys.
 - Permission model: the future direct client must honor the identity and RBAC of the connected user, without hard-coded role assumptions. The offline snapshot supports separate `Listed`, `Forbidden`, `Unavailable` and `Unknown` states; an empty successfully listed resource set is different from denied or unavailable access. These states are source-supplied records, not live permission checks or proof of authorization. Demo access states are fictional. The converter records list presence only; it cannot infer a denial from absent resources.
 - `DEVOPSNX2_CLUSTER_V2` adds R / V / C / E resource rows and optional A (access observation) rows. V1 files remain readable. The new importer rejects inconsistent access observations and resource rows. Limits are unchanged (64 KiB, 32 namespaces, 256 resource rows).
-- The console remains an offline snapshot viewer; live authenticated RBAC checking is not implemented. Do not copy raw Secret manifests or sensitive ConfigMaps to the SD card. The data-minimized format is intentional for offline storage, not a claim that the user's live permissions have been evaluated.
+- The resource explorer remains an offline snapshot viewer; the separate live review screen was introduced in 0.1.9. Do not copy raw Secret manifests or sensitive ConfigMaps to the SD card. The data-minimized format is intentional for offline storage, not a claim that the user's live permissions have been evaluated.
 
 | OpenShift routes | Persistent volume claims |
 | --- | --- |
@@ -82,7 +102,7 @@ Use an approved metadata-only source for Secret records. Never treat a missing r
 - Pod summaries show the API phase and ready container count; deployment summaries show ready/desired replicas (including scaled-to-zero); service summaries show type and the number of declared ports. These are snapshot values, not live health checks. The browser does not infer reachability from a service type or readiness from a Running pod phase alone.
 - Import `sdmc:/switch/DevOpsNX2/cluster.tsv` explicitly with X. The file is bounded to 64 KiB, 32 namespaces, and 256 resource rows, with strict type/name/count/namespace checks. Invalid input never replaces the current snapshot.
 - The optional `tools/cluster_snapshot.py` converter reads an already exported Kubernetes/OpenShift JSON List for one authorized namespace. It writes only a minimal summary: names, types, phase and counts. It does not access kubeconfig, execute kubectl, read Secrets, or contact any server. Raw manifests can themselves contain sensitive data; review and handle them on a trusted machine and copy only the minimal reviewed TSV to the microSD.
-- The console does not connect to a real cluster yet, send credentials, enumerate remote resources, retrieve logs or perform writes. A trusted endpoint, CA configuration and scoped read-only authentication remain future work.
+- In 0.1.7 the console did not connect to real clusters. The separate 0.1.9 authorization review is the first authenticated cluster API path; remote resource enumeration, logs and changes remain unimplemented.
 
 | Pods | Deployments |
 | --- | --- |
@@ -381,7 +401,7 @@ The palette does not store raw search text. The 12-entry history exists only in 
 | `catalog` | Open graphical offline CLI reference catalog |
 | `github` | Open public GitHub repository browser |
 | `actions` | Open GitHub Actions run monitor |
-| `cluster` | Open offline OpenShift/Kubernetes explorer |
+| `cluster` | Open OpenShift/Kubernetes explorer and permission review |
 | `profiles` | Open graphical local profile manager |
 | `ssh check` | Open manual SSH lab identity check |
 | `ssh status` | Show libssh2 build/runtime status |
@@ -452,6 +472,8 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores 
 - `src/integrations.hpp`: extension registry for the public GitHub and Actions adapters and planned Chromium NX2 adapter.
 - `src/github_lookup.cpp`, `src/github_state.hpp`: bounded GitHub metadata, workflow run and job transport, strict identifier validation, JSON parsing and session state.
 - `src/cluster_snapshot.cpp`: bounded offline snapshot parser and namespace/resource navigation.
+- `src/cluster_access.cpp`: explicit authorization review query and strict result interpretation.
+- `src/cluster_review.cpp`: endpoint-bound session and cancellable verified TLS review transport.
 - `tools/cluster_snapshot.py`: local summary conversion of approved resource lists.
 - `src/github_session.cpp`: non-copyable, repository-bound session credential and explicit buffer wiping.
 - `src/github_state.cpp`: portable UTC timestamp validation and run/job/step elapsed time.
@@ -465,7 +487,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores 
 3. Validate the SSH identity check on hardware; desktop loopback integration is complete.
 4. Validate the public GitHub repository and Actions run browsers on hardware, including job/step detail, then validate the optional fine-grained token session and evaluate pagination.
 5. Evaluate Chromium NX2 compatibility and a separate browser handoff; do not assume an embeddable engine or supported launcher.
-6. Evaluate authenticated read-only OpenShift/Kubernetes, AWS and Azure integrations using official APIs and temporary credentials.
+6. Extend the cluster permission review with authorized project discovery, resource browsing and enterprise CA/identity integration; evaluate read-only AWS and Azure APIs.
 
 Future integrations must validate TLS, verify identities, follow least-privilege policies and avoid persistent plaintext credentials. Use only systems for which you have permission.
 
@@ -475,7 +497,7 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 27 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. GitHub repository, runs, jobs, steps, session scoping, timing and fail-closed initialization tests also pass. Cluster V1/V2 snapshot validation, access-observation handling, browsing and offline conversion tests also pass. Recreate the thirty-eight README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
+The 27 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. GitHub repository, runs, jobs, steps, session scoping, timing and fail-closed initialization tests also pass. Cluster V1/V2 snapshot validation, access-observation handling, browsing and offline conversion tests also pass. Cluster self-review request and result fixtures, endpoint scoping and missing-CA handling also pass. No authenticated live cluster test was run. Recreate the forty-one README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
 
 ```bash
 bash tests/ssh_integration.sh

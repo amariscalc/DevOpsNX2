@@ -17,7 +17,7 @@ Reply dispatch(std::string_view line) {
         "net        Show local network state", "diagnostics Open graphical network checks", "tls        Verify HTTPS to example.com", "tls sync   Allow blocking DNS fallback",
         "status     Show runtime and TLS backend", "profiles   Open local profile manager", "ssh check  Verify a lab server identity", "ssh status Show SSH backend", "catalog    Browse offline cloud command references", "github     Browse GitHub repository metadata", "actions    Browse GitHub Actions runs", "cluster    Browse local Kubernetes/OpenShift snapshots", "providers  List planned service modules", "clear      Clear the terminal",
         "exit       Close DevOpsNX2", "Use <provider> help for module details."}};
-    if (line == "version") return {Action::None, {"DevOpsNX2 0.1.8 | workspace preview"}};
+    if (line == "version") return {Action::None, {"DevOpsNX2 0.1.9 | workspace preview"}};
     if (line == "clear") return {Action::Clear, {}};
     if (line == "exit") return {Action::Exit, {}};
     if (line == "diagnostics") return {Action::Diagnostics, {}};

@@ -53,7 +53,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.1.8",ink,raised);
+    badge(c,1058,25,"v0.1.9",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters"};
@@ -280,7 +280,25 @@ void draw_cluster(Canvas& c,const ClusterBrowser& browser,const std::string& not
         }
     }else paragraph(c,921,379,310,"Select a resource to view its summary.",muted,3);
     c.text(690,194,notice.empty()?"":notice,muted,Font::Small,345);
-    hints(c,{{"ZL/ZR","Namespace"},{"L/R","Resource"},{"Up/Down","Select"},{"X","Load file"},{"Y","Demo"},{"B","Back"},{"+","Exit"}});
+    hints(c,{{"ZL/ZR","Namespace"},{"L/R","Resource"},{"Up/Down","Select"},{"X","Load file"},{"A","Permissions"},{"Y","Demo"},{"B","Back"},{"+","Exit"}});
+}
+void draw_cluster_access(Canvas& c,const std::string& endpoint,const AccessQuery& q,bool token,const ClusterAccessState& state){
+    shell(c,Screen::Cluster);
+    section(c,"Cluster permissions","Live self-review / selected profile / no resource changes");
+    field(c,268,182,988,"TLS ENDPOINT (SELECTED PROFILE)",endpoint.empty()?"Select a Kubernetes / OpenShift profile first":endpoint,false,Font::Mono);
+    field(c,268,265,488,"NAMESPACE / PROJECT (X)",q.space.empty()?"Enter namespace":q.space,false,Font::Mono);
+    field(c,768,265,488,"SESSION TOKEN (Y)",token?"Loaded / RAM only":"Not loaded",false);
+    field(c,268,347,488,"RESOURCE (L / R)",access_resource(q.kind),false);
+    field(c,768,347,488,"VERB (ZL / ZR)",access_verb(q.verb),false);
+    block(c,268,430,988,202);
+    c.text(285,443,"AUTHORIZATION RESULT",muted,Font::Small,670);
+    if(state.http)c.text(1050,443,"HTTP "+std::to_string(state.http),muted,Font::Small,180);
+    unsigned color=state.decision==AccessDecision::Allowed?green:state.decision==AccessDecision::NotAllowed?amber:ink;
+    paragraph(c,285,478,940,access_message(state.decision),color,2);
+    paragraph(c,285,544,940,"Only this selected namespace, kind and verb. A review is not an operation or a resource listing.",muted,2);
+    if(endpoint.empty())c.text(285,600,"Choose a saved profile in Connections, then reopen Clusters.",amber,Font::Small,920);
+    if(state.decision==AccessDecision::Checking)hints(c,{{"B","Cancel"},{"+","Exit"}});
+    else hints(c,{{"X","Namespace"},{"Y","Token"},{"L/R","Resource"},{"ZL/ZR","Verb"},{"A","Check"},{"B","Back"},{"+","Exit"}});
 }
 void draw_github(Canvas& c,const std::string& target,const GitHubState& state,const std::string& access) {
     shell(c,Screen::GitHub);
