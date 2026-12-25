@@ -74,6 +74,10 @@ int main(int argc,char** argv) {
     ls.phase=LivePhase::Ready;ls.http=200;ls.number=1;ls.page.names={"demo-api-6c77","demo-worker-5fdf","demo-web-748f"};ls.page.continuation="fictional";
     draw_cluster_live(c,"https://cluster.example.invalid:6443",lq,ls,0);
     if(!save(c,base+"/cluster-live-resources.ppm"))return 1;
+    draw_cluster_live(c,"https://cluster.example.invalid:6443",lq,ls,0,"api");
+    if(!save(c,base+"/cluster-live-filter.ppm"))return 1;
+    draw_cluster_live(c,"https://cluster.example.invalid:6443",lq,ls,0,"no-match");
+    if(!save(c,base+"/cluster-live-filter-empty.ppm"))return 1;
     lq.projects=true;ls.page.names={"demo-dev","demo-pre","demo-prod"};ls.page.continuation.clear();
     draw_cluster_live(c,"https://cluster.example.invalid:6443",lq,ls,0);
     if(!save(c,base+"/cluster-live-projects.ppm"))return 1;

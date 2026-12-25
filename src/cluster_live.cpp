@@ -65,6 +65,14 @@ bool list_meta(detail::Json& j,std::string& cursor){
     return j.token('}');
 }
 }
+std::vector<std::string> live_visible_names(const LiveState& s,const std::string& filter){
+    if(s.phase!=LivePhase::Ready)return {};
+    std::string query=filter;
+    for(char& c:query)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+    std::vector<std::string> visible;
+    for(const auto& name:s.page.names)if(name.find(query)!=std::string::npos)visible.push_back(name);
+    return visible;
+}
 bool same_live_query(const LiveQuery& a,const LiveQuery& b){return a.projects==b.projects&&a.openshift==b.openshift&&(a.projects||(a.space==b.space&&a.kind==b.kind));}
 std::string live_path(const LiveQuery& q,const std::string& continuation){
     if(!cursor_ok(continuation))return {};

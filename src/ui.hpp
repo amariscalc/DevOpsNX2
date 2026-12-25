@@ -39,7 +39,7 @@ public:
 };
 void draw_cluster_login(Canvas&,const std::string& endpoint,const LoginView&,bool token,bool id_token);
 void draw_cluster_detail(Canvas&,const LiveQuery&,const DetailState&,size_t offset);
-void draw_cluster_live(Canvas&,const std::string&,const LiveQuery&,const LiveState&,size_t selected);
+void draw_cluster_live(Canvas&,const std::string&,const LiveQuery&,const LiveState&,size_t selected,const std::string& filter={});
 void draw_cluster_access(Canvas&,const std::string& endpoint,const AccessQuery&,bool token,const ClusterAccessState&);
 void draw_cluster(Canvas&,const ClusterBrowser&,const std::string& notice);
 void draw_github(Canvas&,const std::string&,const GitHubState&,const std::string& access="Public / no token");

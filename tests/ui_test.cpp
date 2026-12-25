@@ -48,6 +48,13 @@ int main() {
     draw_cluster(c,cluster,"Fictional data / no network");
     cluster.move_kind(1);draw_cluster(c,cluster,"Demo");
     cluster.replace({});draw_cluster(c,cluster,"No data");
+    LiveQuery lq{"demo-dev",ResourceKind::Pods,false,true};LiveState live;
+    live.phase=LivePhase::Ready;live.page.names={"demo-api","demo-worker"};live.number=1;
+    draw_cluster_live(c,"https://cluster.example.invalid:6443",lq,live,99,"API");
+    draw_cluster_live(c,"https://cluster.example.invalid:6443",lq,live,0,"absent");
+    live.phase=LivePhase::Forbidden;draw_cluster_live(c,"https://cluster.example.invalid:6443",lq,live,0,"API");
+    DetailState detail;detail.phase=LivePhase::Ready;detail.fields={{"Status","Running"},{"Ready","1/1"}};
+    draw_cluster_detail(c,lq,detail,99);
     draw_dashboard(c,0,DashboardState{});
     draw_dashboard(c,3,DashboardState{true,true,true,16,false,std::string(32,'W'),"OpenShift","Production"});
     std::deque<Entry> log{{"A long line of terminal output",ink}};

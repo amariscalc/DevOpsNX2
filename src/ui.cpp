@@ -77,7 +77,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
     c.text(887,32,"@amariscalc",cyan,Font::Body,155);
-    badge(c,1058,25,"v0.2.2",ink,raised);
+    badge(c,1058,25,"v0.2.3",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters"};
@@ -99,13 +99,13 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(40,588,"Session-only credentials",subdued,Font::Small,195);
     c.rect(0,646,W,74,surface);c.rect(0,646,W,1,line);
 }
-void hints(Canvas& c,std::initializer_list<std::pair<std::string,std::string>> controls) {
+void hints(Canvas& c,std::initializer_list<std::pair<std::string,std::string>> controls,int y=667) {
     int x=28;
     for(const auto& item:controls) {
         int kw=c.measure(item.first,Font::Small)+18, lw=c.measure(item.second,Font::Small);
         if(x+kw+lw+30>1252) break;
-        c.round_rect(x,667,kw,31,9,raised);c.text(x+9,673,item.first,ink,Font::Small,kw-12);
-        c.text(x+kw+9,672,item.second,muted,Font::Small,lw+2);x+=kw+lw+30;
+        c.round_rect(x,y,kw,31,9,raised);c.text(x+9,y+6,item.first,ink,Font::Small,kw-12);
+        c.text(x+kw+9,y+5,item.second,muted,Font::Small,lw+2);x+=kw+lw+30;
     }
 }
 void field(Canvas& c,int x,int y,int w,const std::string& name,const std::string& val,bool selected,Font face=Font::Body) {
@@ -337,49 +337,93 @@ void draw_cluster_login(Canvas& c,const std::string& endpoint,const LoginView& v
     else if(v.phase==LoginPhase::DeviceWaiting)hints(c,{{"A","Check sign-in"},{"B","Cancel"},{"+","Exit"}});
     else hints(c,{{"L/R","Method"},{"A",v.phase==LoginPhase::Ready?"Continue":"Sign in"},{"X","Remove token"},{"ZL","Token type"},{"B","Back"},{"+","Exit"}});
 }
-void draw_cluster_live(Canvas& c,const std::string& endpoint,const LiveQuery& q,const LiveState& s,size_t selected){
+void draw_cluster_live(Canvas& c,const std::string& endpoint,const LiveQuery& q,const LiveState& s,size_t selected,const std::string& filter){
     shell(c,Screen::Cluster);
-    section(c,"Live resource browser","Authenticated metadata / explicit read-only requests");
-    field(c,268,182,988,"CLUSTER API",endpoint,false,Font::Mono);
-    field(c,268,263,488,q.projects?"DIRECTORY":"NAMESPACE (X)",q.projects?(q.openshift?"OpenShift projects":"Kubernetes namespaces"):q.space,false);
-    field(c,768,263,488,"RESOURCE TYPE",q.projects?"Project / namespace":access_resource(q.kind),false);
-    block(c,268,345,988,287);
-    c.text(285,358,s.phase==LivePhase::Ready?"NAMES / PAGE "+std::to_string(s.number):"REQUEST STATUS",muted,Font::Small,600);
-    if(s.http)c.text(1050,358,"HTTP "+std::to_string(s.http),muted,Font::Small,180);
-    if(s.phase==LivePhase::Ready){
-        if(s.page.names.empty())c.text(285,398,"No names in this page.",muted,Font::Body,900);
-        for(size_t i=(selected/5)*5;i<s.page.names.size()&&i<(selected/5)*5+5;++i){
-            int y=385+int(i-(selected/5)*5)*40;focus(c,281,y,962,37,i==selected);
-            c.text(294,y+7,s.page.names[i],ink,Font::Body,930);
+    section(c,q.projects?"Project directory":"Live resources",endpoint.empty()?"No cluster endpoint selected":endpoint);
+    const auto visible=live_visible_names(s,filter);
+    const bool ready=s.phase==LivePhase::Ready;
+    const unsigned state_color=ready?green:s.phase==LivePhase::Loading?cyan:s.phase==LivePhase::Idle?muted:amber;
+    const char* status=ready?"Received":s.phase==LivePhase::Loading?"Loading":s.phase==LivePhase::Idle?"Not requested":s.phase==LivePhase::Forbidden?"Forbidden":s.phase==LivePhase::Unauthorized?"Unauthorized":s.phase==LivePhase::Unsupported?"Unsupported":s.phase==LivePhase::Expired?"Expired":"Failed";
+    field(c,268,175,432,q.projects?"DIRECTORY":"PROJECT / NAMESPACE (X)",q.projects?(q.openshift?"OpenShift projects":"Kubernetes namespaces"):(q.space.empty()?"Select a project":q.space),false);
+    block(c,710,175,261,70);
+    c.text(725,183,"CURRENT PAGE",muted,Font::Small,230);
+    c.text(725,209,ready?"Page "+std::to_string(s.number)+" / "+std::to_string(s.page.names.size())+" names":"-",ink,Font::Body,230);
+    block(c,981,175,275,70);
+    c.text(996,183,"REQUEST",muted,Font::Small,245);
+    c.round_rect(997,217,10,10,5,state_color);
+    c.text(1017,207,status,state_color,Font::Body,225);
+    if(q.projects){
+        block(c,268,255,988,44);
+        mark(c,282,268,3,cyan);c.text(313,264,"Choose a project with Right  /  Left: resources",ink,Font::Body,920);
+    }else{
+        const char* labels[]={"Pods","Deployments","Services","Routes","PVCs","ConfigMaps","Secrets"};
+        for(size_t k=0;k<cluster_kind_count;++k){
+            const int x=268+142*int(k);bool on=size_t(q.kind)==k;
+            focus(c,x,255,136,44,on);
+            c.text(x+(136-c.measure(labels[k],Font::Small))/2,267,labels[k],on?cyan:muted,Font::Small,130);
         }
-        c.text(285,599,std::to_string(s.page.names.size())+" names / "+(s.page.continuation.empty()?"Last page":"Y: Next page"),muted,Font::Small,930);
-    }else paragraph(c,285,399,930,live_message(s.phase),s.phase==LivePhase::Forbidden?amber:muted,3);
+    }
+    block(c,268,309,988,43);
+    c.text(283,319,filter.empty()?"ZL  Filter names on this page":"ZL  Clear filter: "+filter,filter.empty()?muted:cyan,Font::Small,650);
+    c.text(1000,319,ready?std::to_string(visible.size())+" / "+std::to_string(s.page.names.size())+" visible":"No list loaded",muted,Font::Small,235);
+    block(c,268,362,988,270);
+    c.text(283,373,q.projects?"PROJECT NAME":"RESOURCE NAME",muted,Font::Small,630);
+    c.text(1052,373,s.http?"HTTP "+std::to_string(s.http):"Metadata only",muted,Font::Small,190);
+    if(ready){
+        if(visible.empty())paragraph(c,283,415,930,s.page.names.empty()?"No names returned on this page.":"No names match this filter. Press ZL to clear or Y for the next page.",muted,2);
+        if(!visible.empty())selected=std::min(selected,visible.size()-1);
+        for(size_t n=(selected/5)*5;n<visible.size()&&n<(selected/5)*5+5;++n){
+            int y=398+int(n-(selected/5)*5)*40;focus(c,281,y,962,36,n==selected);
+            mark(c,292,y+9,q.projects?3:7,n==selected?cyan:subdued);
+            c.text(325,y+5,visible[n],ink,Font::Body,870);
+            if(n==selected)c.text(1214,y+5,">",cyan,Font::Body,20);
+        }
+        const auto range=visible.empty()?"0 visible":std::to_string(selected+1)+" of "+std::to_string(visible.size())+" visible";
+        c.text(283,605,range+"  /  "+(s.page.continuation.empty()?"Last page":"Y: Next page")+"  /  Names only, no health data",muted,Font::Small,930);
+    }else paragraph(c,283,415,930,live_message(s.phase),state_color,3);
     if(s.phase==LivePhase::Loading)hints(c,{{"B","Cancel"},{"+","Exit"}});
-    else if(q.projects)hints(c,{{"A","List"},{"Up/Down","Select"},{"Right","Open project"},{"Y","Next page"},{"Left","Resources"},{"B","Back"},{"+","Exit"}});
-    else hints(c,{{"A","List"},{"X","Namespace"},{"L/R","Kind"},{"Right","Details"},{"ZR","Named GET"},{"Y","Next"},{"Left","Projects"},{"B","Back"},{"+","Exit"}});
+    else if(q.projects)hints(c,{{"A","List"},{"Up/Down","Select"},{"Right","Open"},{"ZL","Filter"},{"Y","Next"},{"Left","Resources"},{"B","Back"},{"+","Exit"}});
+    else {hints(c,{{"A","List"},{"X","Project"},{"L/R","Kind"},{"Up/Down","Select"},{"Right","Details"}},649);
+          hints(c,{{"ZL","Filter"},{"ZR","Named GET"},{"Y","Next"},{"Left","Projects"},{"B","Back"},{"+","Exit"}},684);}
 }
 void draw_cluster_detail(Canvas& c,const LiveQuery& q,const DetailState& s,size_t offset){
     shell(c,Screen::Cluster);
     section(c,"Resource details","Server-generated table / named read-only request");
-    field(c,268,182,988,"RESOURCE NAME",s.name,false,Font::Mono);
-    field(c,268,263,488,"NAMESPACE",q.space,false);
-    field(c,768,263,488,"RESOURCE TYPE",access_resource(q.kind),false);
-    block(c,268,345,988,287);
-    c.text(285,358,s.phase==LivePhase::Ready?"REPORTED FIELDS":"REQUEST STATUS",muted,Font::Small,600);
-    if(s.http)c.text(1050,358,"HTTP "+std::to_string(s.http),muted,Font::Small,180);
+    field(c,268,175,988,"RESOURCE NAME",s.name,false,Font::Mono);
+    field(c,268,255,488,"PROJECT / NAMESPACE",q.space,false);
+    field(c,768,255,488,"RESOURCE TYPE",access_resource(q.kind),false);
+    block(c,268,335,665,297);
+    block(c,943,335,313,297);
+    c.text(285,350,s.phase==LivePhase::Ready?"REPORTED FIELDS":"REQUEST STATUS",muted,Font::Small,630);
+    c.text(960,350,"AT A GLANCE",muted,Font::Small,280);
     if(s.phase==LivePhase::Ready){
+        if(!s.fields.empty())offset=std::min(offset,s.fields.size()-1);
         for(size_t i=offset;i<s.fields.size()&&i<offset+5;++i){
-            int y=385+int(i-offset)*40;
-            c.round_rect(282,y,960,36,7,(i%2)?surface:card);
-            c.text(295,y+8,s.fields[i].label,muted,Font::Small,310);
-            const auto& v=s.fields[i].value;
-            unsigned fg=(v=="Running"||v=="Bound"||v=="Succeeded")?green:(v=="Pending"||v=="Not ready")?amber:(v=="Failed"||v=="Lost")?red:ink;
-            c.text(610,y+7,v,fg,Font::Body,615);
+            int y=382+int(i-offset)*43;
+            c.round_rect(281,y,639,39,7,(i%2)?surface:card);
+            c.text(294,y+9,s.fields[i].label,muted,Font::Small,218);
+            c.text(520,y+7,s.fields[i].value,ink,Font::Body,385);
         }
-        c.text(285,599,std::to_string(s.fields.size())+" fields / Server-reported, not a local health assessment",muted,Font::Small,930);
+        const std::string range=s.fields.empty()?"0 fields":std::to_string(offset+1)+"-"+std::to_string(std::min(offset+5,s.fields.size()))+" of "+std::to_string(s.fields.size())+" fields";
+        c.text(285,605,range,muted,Font::Small,630);
+        size_t shown=0;
+        for(const auto& f:s.fields){
+            if(f.label!="Status"&&f.label!="Ready"&&f.label!="Capacity"&&f.label!="Available"&&f.label!="Data"&&f.label!="Type"&&f.label!="Age")continue;
+            int y=382+int(shown)*65;
+            c.round_rect(957,y,285,58,8,card);
+            c.text(969,y+5,f.label,muted,Font::Small,260);
+            const auto& v=f.value;
+            unsigned fg=(v=="Running"||v=="Bound"||v=="Succeeded")?green:(v=="Pending"||v=="Not ready")?amber:(v=="Failed"||v=="Lost")?red:ink;
+            c.text(969,y+26,v,fg,Font::Body,260);
+            if(++shown==3)break;
+        }
+        if(!shown)c.text(960,385,"No summary fields supplied.",muted,Font::Small,279);
+        c.text(960,605,"Server reported / not assessed",muted,Font::Small,285);
     }else{
         const std::string msg=s.http==404?"Object not found or named endpoint unavailable.":s.http==406?"Server does not support table output. No full-object fallback.":s.http==403?"Named GET forbidden (403) by the server.":live_message(s.phase);
-        paragraph(c,285,399,930,msg,s.phase==LivePhase::Forbidden?amber:muted,3);
+        paragraph(c,285,399,630,msg,s.phase==LivePhase::Forbidden?amber:muted,4);
+        c.text(960,389,s.http?"HTTP "+std::to_string(s.http):"No response",amber,Font::Body,280);
+        paragraph(c,960,433,278,"No resource health information received.",muted,3);
     }
     if(s.phase==LivePhase::Loading)hints(c,{{"B","Cancel"},{"+","Exit"}});
     else hints(c,{{"A","Refresh"},{"Up/Down","Scroll"},{"B","Resource list"},{"+","Exit"}});

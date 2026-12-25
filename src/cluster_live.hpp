@@ -20,6 +20,8 @@ struct LiveState {
     unsigned number=0;
 };
 constexpr size_t live_page_size=50,live_body_limit=256*1024;
+// Local page filter: never changes the request or searches beyond the received page.
+std::vector<std::string> live_visible_names(const LiveState&,const std::string& filter);
 bool same_live_query(const LiveQuery&,const LiveQuery&);
 std::string live_path(const LiveQuery&,const std::string& continuation={});
 bool parse_live_page(const LiveQuery&,const std::string&,LivePage&);

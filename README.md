@@ -42,13 +42,20 @@ Use a saved authorized OpenShift or Kubernetes profile. Set its trusted API host
 1. A opens Permissions; Y opens Sign in.
 2. After loading a session, return to Permissions, then press Right to open Live.
 3. Left switches between the project/namespace directory and resource view. A explicitly requests the selected list. In the directory use Up/Down and Right to select a project. If directory listing is forbidden or unsupported, switch to resources and enter a known authorized namespace with X.
-4. L/R selects Pods, Deployments, Services, Routes, PersistentVolumeClaims, ConfigMaps or Secrets. A refreshes the first page; Y requests the next page when available. Up/Down selects and scrolls the current page; Right opens the selected named resource detail. ZR accepts a known resource name for a direct named GET without requiring list access. B cancels an active local request or returns.
+4. ZL filters the current page by name (case-insensitive substring); press ZL again to clear. The filter remains active across refresh and next-page requests, and clears when changing projects or resource types.
+5. L/R selects Pods, Deployments, Services, Routes, PersistentVolumeClaims, ConfigMaps or Secrets. A refreshes the first page; Y requests the next page when available. Up/Down selects and scrolls the current page; Right opens the selected named resource detail. ZR accepts a known resource name for a direct named GET without requiring list access. B cancels an active local request or returns.
 
 <img src="docs/screenshots/cluster-live-projects.png" width="1000" alt="Illustrative project directory">
 
 | Resource page | Permission denial |
 | --- | --- |
 | <img src="docs/screenshots/cluster-live-resources.png" width="640" alt="Illustrative authenticated names-only resource page"> | <img src="docs/screenshots/cluster-live-denied.png" width="640" alt="Illustrative HTTP 403 response"> |
+
+| Name filter | No matching names |
+| --- | --- |
+| <img src="docs/screenshots/cluster-live-filter.png" width="640" alt="Illustrative local name filter"> | <img src="docs/screenshots/cluster-live-filter-empty.png" width="640" alt="Filter returned no matching names in the current page"> |
+
+The browser displays the request status, current page count and resource type separately. The filter only searches names already present in the current page; it does not search the whole cluster and never changes authorization or pagination. A filtered-empty page is not an empty cluster or a permission denial.
 
 The connected user's actual API authorization determines whether each list is returned. The client does not infer a role from environment categories or from an empty list. Requests are explicit, read-only, scoped to a selected namespace for resources, and paginated with a 50-name page limit and a 256 KiB response bound. The directory uses the OpenShift projects API or Kubernetes namespaces API as appropriate. Only [PartialObjectMetadataList](https://kubernetes.io/docs/reference/using-api/api-concepts/#metadata-only-fetches) responses are accepted; no full-resource fallback is attempted. API support varies, particularly on aggregated APIs. A 403 is distinguished from 401, unsupported responses (404/405/406), expired pagination (410), and invalid/failed transport. No secret values, labels, annotations or resource bodies are displayed or written to disk. The list view is names-only. Named detail requests are separate, explicitly initiated GETs. No resource logs or mutations are supported.
 
@@ -61,7 +68,7 @@ Right opens the selected resource; ZR lets you enter a known resource name (usef
 | <img src="docs/screenshots/cluster-live-pod-detail.png" width="640" alt="Illustrative Pod readiness and restart count"> | <img src="docs/screenshots/cluster-live-deployment-detail.png" width="640" alt="Illustrative Deployment replica information"> |
 | <img src="docs/screenshots/cluster-live-pvc-detail.png" width="640" alt="Illustrative PVC capacity and storage class"> | <img src="docs/screenshots/cluster-live-detail-denied.png" width="640" alt="Illustrative named GET permission denial"> |
 
-The server supplies the available columns: Pods readiness/status/restarts, Deployments ready/up-to-date/available, Services type/IPs/ports, Routes host/service/termination, PVC phase/capacity/class, and ConfigMaps/Secrets key counts (Secret type where supplied). Only recognized operational scalar fields are displayed; Secret values and full YAML/JSON manifests are not requested or shown. Fields are not guaranteed on every API implementation; aggregated endpoints can reject Table negotiation. A named GET is authorized independently of list; a 403 does not imply the resource is missing.
+The detail view highlights up to three server-reported summary fields alongside the scrollable field list; it does not infer a health score. The server supplies the available columns: Pods readiness/status/restarts, Deployments ready/up-to-date/available, Services type/IPs/ports, Routes host/service/termination, PVC phase/capacity/class, and ConfigMaps/Secrets key counts (Secret type where supplied). Only recognized operational scalar fields are displayed; Secret values and full YAML/JSON manifests are not requested or shown. Fields are not guaranteed on every API implementation; aggregated endpoints can reject Table negotiation. A named GET is authorized independently of list; a 403 does not imply the resource is missing.
 
 ### Authentication
 
@@ -289,7 +296,7 @@ bash tools/screenshots.sh
 python3 tools/check_nro.py dist/switch/DevOpsNX2/DevOpsNX2.nro
 ```
 
-Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling and offline snapshot validation. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
+Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
 
 Optional isolated OpenSSH handshake test (OpenSSH server, ssh-keygen, Python 3 and host libssh2 required):
 

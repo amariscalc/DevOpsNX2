@@ -22,5 +22,13 @@ int main(){
     assert(parse_live_page(q,wrap(R"([{"kind":"PartialObjectMetadata","apiVersion":"meta.k8s.io/v1","metadata":{"name":"demo-dev"}}])"),p));
     assert(!parse_live_page(q,wrap(R"([{"metadata":{"name":"bad/name"}}])"),p));
     assert(live_http_phase(403)==LivePhase::Forbidden&&live_http_phase(406)==LivePhase::Unsupported&&live_http_phase(410)==LivePhase::Expired);
+    LiveState state;state.phase=LivePhase::Ready;state.page.names={"demo-api","demo-worker","demo-api-v2"};
+    state.page.continuation="fictional";
+    assert(live_visible_names(state,"")==state.page.names);
+    assert((live_visible_names(state,"API")==std::vector<std::string>{"demo-api","demo-api-v2"}));
+    assert((live_visible_names(state,"worker")==std::vector<std::string>{"demo-worker"}));
+    assert(live_visible_names(state,"missing").empty());
+    assert(state.page.names.size()==3&&state.page.continuation=="fictional");
+    state.phase=LivePhase::Forbidden;assert(live_visible_names(state,"").empty());
     std::cout<<"Live metadata list: scoped paths, page cursors, strict partial objects and status fixtures passed\n";
 }
