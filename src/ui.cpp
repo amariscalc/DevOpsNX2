@@ -33,7 +33,7 @@ void badge(Canvas& c,int x,int y,const std::string& text,unsigned fg=green,unsig
 void section(Canvas& c,const std::string& title,const std::string& sub) {
     c.text(268,98,title,ink,Font::Heading,960);c.text(269,142,sub,muted,Font::Small,960);
 }
-enum class Screen {Terminal,Profiles,Catalog,SSH};
+enum class Screen {Overview,Terminal,Profiles,Catalog,SSH};
 void shell(Canvas& c,Screen active) {
     c.rect(0,0,W,H,bg);
     c.rect(0,0,W,84,surface);
@@ -42,24 +42,24 @@ void shell(Canvas& c,Screen active) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.0.7",ink,raised);
+    badge(c,1058,25,"v0.0.8",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
-    const char* names[]={"Terminal","Profiles","CLI library","SSH"};
-    const char* shortkeys[]={"B","-","ZL","ZR"};
-    const char* marks[]={">_","[]","::","<>"}; 
-    for(int i=0;i<4;++i){
-        int y=123+i*66; bool sel=int(active)==i;
-        if(sel){c.round_rect(30,y,206,55,12,raised);c.round_rect(30,y+9,4,37,2,cyan);}
-        c.text(43,y+13,marks[i],sel?cyan:subdued,Font::Mono,27);
-        c.text(78,y+12,names[i],sel?ink:muted,Font::Body,115);
-        if(!sel && active==Screen::Terminal) {int w=c.measure(shortkeys[i],Font::Small)+14;c.round_rect(226-w,y+15,w,26,7,card);c.text(233-w,y+17,shortkeys[i],muted,Font::Small,w-9);}
+    const char* names[]={"Overview","Terminal","Profiles","CLI library","SSH"};
+    const char* shortkeys[]={"B","","-","ZL","ZR"};
+    const char* marks[]={"::",">_","[]","::","<>"}; 
+    for(int i=0;i<5;++i){
+        int y=116+i*57; bool sel=int(active)==i;
+        if(sel){c.round_rect(30,y,206,49,12,raised);c.round_rect(30,y+8,4,33,2,cyan);}
+        c.text(43,y+10,marks[i],sel?cyan:subdued,Font::Mono,27);
+        c.text(78,y+9,names[i],sel?ink:muted,Font::Body,115);
+        if(!sel && active==Screen::Terminal) {int w=c.measure(shortkeys[i],Font::Small)+14;c.round_rect(226-w,y+11,w,26,7,card);c.text(233-w,y+13,shortkeys[i],muted,Font::Small,w-9);}
     }
-    c.rect(38,404,190,1,line);
-    c.text(40,422,"CAPABILITIES",subdued,Font::Small,190);
+    c.rect(38,411,190,1,line);
+    c.text(40,428,"CAPABILITIES",subdued,Font::Small,190);
     const std::pair<const char*,unsigned> svc[]={{"SSH identity check",cyan},{"Cloud references",subdued},{"Local diagnostics",subdued}};
     for(int i=0;i<3;++i) {
-        int y=458+40*i;c.round_rect(40,y+8,9,9,4,svc[i].second);
+        int y=462+36*i;c.round_rect(40,y+8,9,9,4,svc[i].second);
         c.text(59,y,svc[i].first,muted,Font::Small,165);
     }
     c.text(40,588,"No cloud credentials",subdued,Font::Small,190);
@@ -93,9 +93,20 @@ void paragraph(Canvas& c,int x,int y,int w,const std::string& s,unsigned color=m
 }
 }
 int nav_at(int x,int y) {
-    if(x<30 || x>=236 || y<123 || y>=387) return -1;
-    const int row=(y-123)/66;
-    return (y-123)%66<55 ? row : -1;
+    if(x<30 || x>=236 || y<116 || y>=401) return -1;
+    const int row=(y-116)/57;
+    return (y-116)%57<49 ? row : -1;
+}
+int dashboard_at(int x,int y) {
+    for(int i=0;i<4;++i) {
+        const int left=268+(i%2)*500, top=302+(i/2)*164;
+        if(x>=left && x<left+488 && y>=top && y<top+150) return i;
+    }
+    return -1;
+}
+int dashboard_move(int current,int dx,int dy) {
+    current=std::clamp(current,0,3);
+    return std::clamp(current%2+dx,0,1)+2*std::clamp(current/2+dy,0,1);
 }
 void Canvas::rect(int x,int y,int w,int h,unsigned color) {
     int left=std::max(0,x), right=std::min(W,x+w), top=std::max(0,y), bottom=std::min(H,y+h);
@@ -139,6 +150,42 @@ void Canvas::text(int x,int y,const std::string& str,unsigned color,Font face,in
         x+=g.advance;
     }
 }
+void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
+    shell(c,Screen::Overview);
+    section(c,"Workspace","Choose a tool to start your local DevOps session");
+    // Readiness is initialization only, never inferred Internet or cloud connectivity.
+    const std::string labels[]={"SOCKET SERVICE","HTTPS BACKEND","ACTIVE CONTEXT"};
+    const std::string vals[]={state.socket_ready?"Ready":"Unavailable",state.https_ready?"Ready to check":"Unavailable",state.active_profile.empty()?"Not selected":state.active_profile};
+    const std::string details[]={"Connectivity not tested","TLS trust not tested",state.active_profile.empty()?"Local profiles only":state.service+" / "+state.environment};
+    for(int i=0;i<3;++i) {
+        int x=268+i*332;
+        block(c,x,182,324,103);
+        c.text(x+16,194,labels[i],muted,Font::Small,294);
+        const unsigned color=i==0?(state.socket_ready?green:red):i==1?(state.https_ready?green:red):ink;
+        c.text(x+16,219,vals[i],color,Font::Strong,294);
+        c.text(x+16,251,details[i],muted,Font::Small,294);
+    }
+    struct Tile {const char* title;const char* icon;const char* desc;std::string status;unsigned accent;};
+    const Tile tiles[]={
+        {"Terminal",">_","Local commands, network and TLS checks","Open terminal",cyan},
+        {"Connection profiles","[]","Organize service and environment labels",std::to_string(state.profiles)+(state.profile_writable?" saved  /  Edit profiles":" saved  /  Read-only"),green},
+        {"CLI library","::","AWS, Azure, OpenShift and Kubernetes","9 offline command references",0xb2a5ff},
+        {"SSH identity","<>","Check a trusted host-key fingerprint",state.ssh_ready?"Backend ready  /  No authentication":"Backend unavailable",amber}
+    };
+    for(int i=0;i<4;++i) {
+        int x=268+(i%2)*500,y=302+(i/2)*164;
+        focus(c,x,y,488,150,i==selected);
+        const auto& t=tiles[i];
+        c.round_rect(x+17,y+17,54,49,10,dark);
+        c.text(x+26,y+26,t.icon,t.accent,Font::Strong,37);
+        c.text(x+85,y+19,t.title,ink,Font::Strong,380);
+        c.text(x+85,y+48,t.desc,muted,Font::Small,380);
+        c.rect(x+18,y+92,452,1,line);
+        c.text(x+18,y+110,t.status,t.accent,Font::Small,410);
+        c.text(x+450,y+108,">",i==selected?cyan:subdued,Font::Strong,24);
+    }
+    hints(c,{{"D-pad","Navigate"},{ "A","Open"},{ "Touch","Select a section"},{"+","Exit"}});
+}
 void draw_terminal(Canvas& c,size_t selected,const std::string& status,const std::deque<Entry>& log,int scroll,const std::string& context) {
     shell(c,Screen::Terminal);section(c,"Terminal",context.empty()?"Local diagnostic session":context);
     badge(c,1000,113,status,status=="OFFLINE"?red:green,status=="OFFLINE"?0x422a32:0x203b39);
@@ -154,7 +201,7 @@ void draw_terminal(Canvas& c,size_t selected,const std::string& status,const std
     c.text(302,592,">",green,Font::Strong,22);
     c.text(328,592,shortcuts[selected],ink,Font::Mono,704);
     c.text(1090,595,"L / R select",muted,Font::Small,126);
-    hints(c,{{"A","Run"},{"X","Keyboard"},{"L/R","Command"},{"Up/Down","Scroll"},{"B","Cancel TLS"},{"Y","Clear"},{"+","Exit"}});
+    hints(c,{{"A","Run"},{"X","Keyboard"},{"L/R","Command"},{"Up/Down","Scroll"},{"B","Back / cancel TLS"},{"Y","Clear"},{"+","Exit"}});
 }
 void draw_catalog(Canvas& c,size_t group,size_t selected) {
     shell(c,Screen::Catalog);section(c,"CLI library","Offline command references / no cloud request");

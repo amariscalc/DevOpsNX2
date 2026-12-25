@@ -10,6 +10,14 @@ constexpr int terminal_visible=15, terminal_columns=80;
 constexpr unsigned bg=0x0b111c, panel=0x141f30, ink=0xe7edf5, muted=0x93a4b9, green=0x58e6b0;
 enum class Font { Small, Body, Strong, Heading, Mono };
 int nav_at(int x,int y); // Sidebar hit test; -1 outside a section.
+int dashboard_at(int x,int y); // Tool card hit test.
+int dashboard_move(int current,int dx,int dy);
+struct DashboardState {
+    bool socket_ready=false, https_ready=false, ssh_ready=false;
+    size_t profiles=0;
+    bool profile_writable=true;
+    std::string active_profile, service, environment;
+};
 struct Entry { std::string text; unsigned color; };
 class Canvas {
 public:
@@ -20,6 +28,7 @@ public:
     void text(int x,int y,const std::string& str,unsigned color,Font face=Font::Body,int width=W);
     int measure(const std::string& str,Font face=Font::Body) const;
 };
+void draw_dashboard(Canvas&,int selected,const DashboardState& state);
 void draw_terminal(Canvas&,size_t selected,const std::string& status,const std::deque<Entry>& log,int scroll,const std::string& context);
 void draw_catalog(Canvas&,size_t group,size_t selected);
 void draw_ssh(Canvas&,const std::string& ip,const std::string& pin,int field,const std::string& phase,const std::vector<std::string>& result,bool available,long elapsed_ms=0);
