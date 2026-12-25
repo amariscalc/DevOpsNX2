@@ -91,7 +91,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.1.7",green);
+    add("DevOpsNX2 0.1.8",green);
     add("Native Switch 2 DevOps workspace");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");

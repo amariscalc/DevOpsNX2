@@ -53,7 +53,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.1.7",ink,raised);
+    badge(c,1058,25,"v0.1.8",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters"};
@@ -218,11 +218,11 @@ void draw_cluster(Canvas& c,const ClusterBrowser& browser,const std::string& not
     c.text(285,222,browser.current_namespace().empty()?"No snapshot":browser.current_namespace(),ink,Font::Strong,600);
     const std::string source=s.demo?"DEMO DATA":s.namespaces.empty()?"NOT LOADED":"LOCAL FILE";
     badge(c,1050,201,source,amber,0x392f21);
-    const char* tabs[]={"Pods","Deployments","Services"};
-    for(int i=0;i<3;++i){
-        int x=268+332*i;bool selected=int(browser.kind())==i;
-        focus(c,x,274,324,49,selected);
-        c.text(x+16,285,tabs[i],selected?cyan:muted,Font::Body,285);
+    const char* tabs[]={"Pods","Deployments","Services","Routes","PVCs","ConfigMaps","Secrets"};
+    for(size_t i=0;i<cluster_kind_count;++i){
+        int x=268+142*int(i);bool selected=size_t(browser.kind())==i;
+        focus(c,x,274,136,49,selected);
+        c.text(x+8,289,tabs[i],selected?cyan:muted,Font::Small,120);
     }
     const auto rows=browser.rows();
     block(c,268,335,624,297);block(c,904,335,352,297);
@@ -230,28 +230,54 @@ void draw_cluster(Canvas& c,const ClusterBrowser& browser,const std::string& not
     c.text(680,348,"STATUS",muted,Font::Small,185);
     const auto at=browser.selected();size_t first=(at/5)*5;
     auto color=[](const ClusterResource& r){
-        if(r.kind==ResourceKind::Services)return cyan;
-        if(r.status=="Failed"||r.status=="Not ready")return red;
+        if(r.kind==ResourceKind::Services||r.kind==ResourceKind::ConfigMaps||r.kind==ResourceKind::Secrets)return cyan;
+        if(r.status=="Failed"||r.status=="Not ready"||r.status=="Lost"||r.status=="Not admitted")return red;
         if(r.status=="Pending"||r.status=="Unknown"||(r.status=="Running"&&r.ready<r.total))return amber;
-        return r.status=="Ready"||r.status=="Running"||r.status=="Succeeded"?green:muted;
+        return r.status=="Ready"||r.status=="Running"||r.status=="Succeeded"||r.status=="Admitted"||r.status=="Bound"?green:muted;
     };
-    if(rows.empty())paragraph(c,285,387,590,"No resources in this namespace and category.",muted,3);
+    const auto access=browser.access();
+    const std::string access_label=access==ResourceAccess::Listed?"Listed in snapshot":access==ResourceAccess::Forbidden?"Access denied (recorded)":access==ResourceAccess::Unavailable?"Unavailable (recorded)":"Access not recorded";
+    if(rows.empty()){
+        const std::string msg=access==ResourceAccess::Forbidden?"The source recorded a permission denial (403).":access==ResourceAccess::Unavailable?"The source recorded that this resource API was unavailable.":access==ResourceAccess::Listed?"No resources in the exported list.":"No items recorded; access and empty state are unknown.";
+        paragraph(c,285,387,590,msg,access==ResourceAccess::Forbidden?amber:muted,3);
+    }
     for(size_t i=first;i<rows.size()&&i<first+5;++i){
         const auto& r=*rows[i];int y=377+int(i-first)*44;
         focus(c,280,y,600,40,i==at);
         c.text(292,y+8,r.name,ink,Font::Body,380);
         c.text(680,y+9,r.status,color(r),Font::Small,185);
     }
-    c.text(285,606,rows.empty()?"0 resources":std::to_string(at+1)+" of "+std::to_string(rows.size()),muted,Font::Small,580);
+    c.text(285,606,(rows.empty()?"0 items":std::to_string(at+1)+" of "+std::to_string(rows.size()))+" / "+access_label,muted,Font::Small,580);
     c.text(921,348,"RESOURCE DETAILS",muted,Font::Small,315);
     if(at<rows.size()){
         const auto& r=*rows[at];
         paragraph(c,921,379,316,r.name,ink,2);
         c.text(921,439,r.status,color(r),Font::Strong,310);
-        c.text(921,478,r.kind==ResourceKind::Services?"Declared ports":r.kind==ResourceKind::Pods?"Ready containers":"Ready / desired replicas",muted,Font::Small,310);
-        c.text(921,503,r.kind==ResourceKind::Services?std::to_string(r.total):std::to_string(r.ready)+" / "+std::to_string(r.total),ink,Font::Heading,310);
-        c.text(921,567,"Namespace",muted,Font::Small,310);
-        c.text(921,589,r.space,ink,Font::Body,310);
+        if(r.kind==ResourceKind::Routes){
+            c.text(921,472,"Host",muted,Font::Small,310);
+            c.text(921,493,r.detail,ink,Font::Small,310);
+            c.text(921,522,"Target service",muted,Font::Small,310);
+            c.text(921,543,r.secondary,ink,Font::Body,310);
+            c.text(921,578,"TLS: "+r.tertiary,muted,Font::Body,310);
+        }else if(r.kind==ResourceKind::PVCs){
+            c.text(921,478,"Requested / capacity",muted,Font::Small,310);
+            c.text(921,503,r.detail+" / "+r.secondary,ink,Font::Strong,310);
+            c.text(921,567,"Storage class",muted,Font::Small,310);
+            c.text(921,589,r.tertiary,ink,Font::Body,310);
+        }else if(r.kind==ResourceKind::ConfigMaps){
+            c.text(921,478,"Key count (if exported)",muted,Font::Small,310);
+            c.text(921,503,r.detail,ink,Font::Heading,310);
+            c.text(921,567,"Snapshot metadata only",muted,Font::Small,310);
+        }else if(r.kind==ResourceKind::Secrets){
+            c.text(921,478,"Secret type",muted,Font::Small,310);
+            paragraph(c,921,503,310,r.detail,ink,2);
+            c.text(921,567,"No values in snapshot",muted,Font::Small,310);
+        }else{
+            c.text(921,478,r.kind==ResourceKind::Services?"Declared ports":r.kind==ResourceKind::Pods?"Ready containers":"Ready / desired replicas",muted,Font::Small,310);
+            c.text(921,503,r.kind==ResourceKind::Services?std::to_string(r.total):std::to_string(r.ready)+" / "+std::to_string(r.total),ink,Font::Heading,310);
+            c.text(921,567,"Namespace",muted,Font::Small,310);
+            c.text(921,589,r.space,ink,Font::Body,310);
+        }
     }else paragraph(c,921,379,310,"Select a resource to view its summary.",muted,3);
     c.text(690,194,notice.empty()?"":notice,muted,Font::Small,345);
     hints(c,{{"ZL/ZR","Namespace"},{"L/R","Resource"},{"Up/Down","Select"},{"X","Load file"},{"Y","Demo"},{"B","Back"},{"+","Exit"}});

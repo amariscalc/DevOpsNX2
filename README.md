@@ -1,6 +1,6 @@
 # DevOpsNX2
 
-**Native DevOps workspace for Nintendo Switch 2 homebrew** · v0.1.7 source preview
+**Native DevOps workspace for Nintendo Switch 2 homebrew** · v0.1.8 source preview
 
 DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. The workspace combines a graphical terminal, connection profiles, custom environments, network diagnostics, offline CLI references, a read-only GitHub repository browser and a GitHub Actions run, job and step monitor, and an offline OpenShift/Kubernetes resource explorer. Public repositories work without credentials; an optional fine-grained GitHub token enables authorized private repository requests. Live AWS, Azure, OpenShift/Kubernetes and Chromium NX2 integrations remain development goals. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
@@ -44,7 +44,38 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | --- | --- |
 | <img src="docs/screenshots/catalog-aws.png" width="640" alt="Offline AWS CLI command reference with illustrative output"> | <img src="docs/screenshots/catalog-openshift.png" width="640" alt="Offline OpenShift CLI command reference"> |
 
-## New in 0.1.7 — OpenShift / Kubernetes resource explorer
+## New in 0.1.8 — expanded cluster resource explorer
+
+- Seven resource tabs: Pods, Deployments, Services, Routes (OpenShift), PVCs, ConfigMaps and Secrets. L/R cycles across every tab.
+- Routes show reported admission, host, target service and TLS termination. A route is not contacted or opened automatically; admission is not a reachability test.
+- PVCs show phase, requested storage, reported capacity and storage class. ConfigMaps show immutability and key count when present in the approved export. Secrets show name, reported type and immutability only; the offline converter rejects Secret inputs containing `data` or `stringData` and never exports values or keys.
+- Permission model: the future direct client must honor the identity and RBAC of the connected user, without hard-coded role assumptions. The offline snapshot supports separate `Listed`, `Forbidden`, `Unavailable` and `Unknown` states; an empty successfully listed resource set is different from denied or unavailable access. These states are source-supplied records, not live permission checks or proof of authorization. Demo access states are fictional. The converter records list presence only; it cannot infer a denial from absent resources.
+- `DEVOPSNX2_CLUSTER_V2` adds R / V / C / E resource rows and optional A (access observation) rows. V1 files remain readable. The new importer rejects inconsistent access observations and resource rows. Limits are unchanged (64 KiB, 32 namespaces, 256 resource rows).
+- The console remains an offline snapshot viewer; live authenticated RBAC checking is not implemented. Do not copy raw Secret manifests or sensitive ConfigMaps to the SD card. The data-minimized format is intentional for offline storage, not a claim that the user's live permissions have been evaluated.
+
+| OpenShift routes | Persistent volume claims |
+| --- | --- |
+| <img src="docs/screenshots/cluster-routes.png" width="640" alt="Fictional routes with admission, host and TLS"> | <img src="docs/screenshots/cluster-pvcs.png" width="640" alt="Fictional PVC storage information"> |
+
+| ConfigMaps | Secrets metadata |
+| --- | --- |
+| <img src="docs/screenshots/cluster-configmaps.png" width="640" alt="ConfigMap metadata and count"> | <img src="docs/screenshots/cluster-secrets.png" width="640" alt="Secret metadata without values"> |
+
+<img src="docs/screenshots/cluster-access-denied.png" width="1000" alt="Illustrative recorded permission denial, distinct from an empty list">
+
+### V2 offline format
+
+Additional tab-separated rows (namespace declarations must come first):
+
+- R: namespace, name, admission, host or -, target service or -, TLS termination.
+- V: namespace, name, phase, requested quantity or -, reported capacity or -, class or -.
+- C: namespace, name, immutability, key count or -.
+- E: namespace, name, immutability, known type / Custom / Unknown; no key or value fields.
+- A: namespace, resource code (P/D/S/R/V/C/E), observation (Listed/Forbidden/Unavailable/Unknown).
+
+Use an approved metadata-only source for Secret records. Never treat a missing record as a permission denial, and never infer authorization from a local file.
+
+## Changes in 0.1.7 — OpenShift / Kubernetes resource explorer
 
 - Open Clusters from the sidebar, press Y on the workspace dashboard, or enter `cluster` in the terminal.
 - The initial view is explicitly marked DEMO DATA and shows fictional development, preproduction and production namespaces. ZL/ZR switches namespace, L/R switches Pods, Deployments and Services, Up/Down browses resources, X loads a local snapshot, Y restores the demo, and B returns.
@@ -268,7 +299,7 @@ Linux or WSL2, Docker, and a working local `ounce-devkit` image are required. Th
 ```bash
 git clone https://github.com/amariscalc/DevOpsNX2.git
 cd DevOpsNX2
-bash switch2.sh 2>&1 | tee build-017.log
+bash switch2.sh 2>&1 | tee build-018.log
 ```
 
 The script installs `switch-libssh2` when needed. If the optional portlib is incompatible with your SDK, build without SSH using `ENABLE_SSH=0 bash switch2.sh`. Other features remain available.
@@ -444,7 +475,7 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 27 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. GitHub repository, runs, jobs, steps, session scoping, timing and fail-closed initialization tests also pass. Cluster snapshot validation, browsing and offline conversion tests also pass. Recreate the thirty-three README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
+The 27 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. GitHub repository, runs, jobs, steps, session scoping, timing and fail-closed initialization tests also pass. Cluster V1/V2 snapshot validation, access-observation handling, browsing and offline conversion tests also pass. Recreate the thirty-eight README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
 
 ```bash
 bash tests/ssh_integration.sh
