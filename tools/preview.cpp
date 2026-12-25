@@ -15,7 +15,7 @@ int main(int argc,char** argv) {
     profiles.upsert(0,{"Demo cloud","AWS","Lab"},error);
     profiles.upsert(1,{"Demo cluster","OpenShift","Development"},error);
     profiles.upsert(2,{"Demo terminal","SSH","Test"},error);
-    std::deque<Entry> log{{"DevOpsNX2 0.0.6",green},{"Native Switch 2 terminal / diagnostic preview",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.0.7",green},{"Native Switch 2 terminal / diagnostic preview",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;

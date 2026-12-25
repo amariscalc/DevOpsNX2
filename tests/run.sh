@@ -22,4 +22,6 @@ if pkg-config --exists libssh2; then
 else
   echo "Skipping SSH-enabled tests: libssh2 development files missing"
 fi
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/ui.cpp src/core.cpp src/catalog.cpp src/providers.cpp src/profiles.cpp tests/ui_test.cpp -o "$tmp/ui"
+"$tmp/ui"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/nro_test.py

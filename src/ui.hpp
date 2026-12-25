@@ -6,13 +6,19 @@
 #include <vector>
 namespace devops {
 constexpr int W=1280,H=720;
-constexpr unsigned bg=0x0b111c, panel=0x141f30, ink=0xe0e8f4, muted=0x8e9db5, green=0x58e6b0;
+constexpr int terminal_visible=15, terminal_columns=80;
+constexpr unsigned bg=0x0b111c, panel=0x141f30, ink=0xe7edf5, muted=0x93a4b9, green=0x58e6b0;
+enum class Font { Small, Body, Strong, Heading, Mono };
+int nav_at(int x,int y); // Sidebar hit test; -1 outside a section.
 struct Entry { std::string text; unsigned color; };
 class Canvas {
 public:
     std::vector<uint32_t> pixels=std::vector<uint32_t>(W*H);
     void rect(int x,int y,int w,int h,unsigned c);
-    void label(int x,int y,const std::string& str,unsigned c,int zoom=1,int max=110);
+    void round_rect(int x,int y,int w,int h,int radius,unsigned c);
+    void blend(int x,int y,unsigned c,unsigned alpha);
+    void text(int x,int y,const std::string& str,unsigned color,Font face=Font::Body,int width=W);
+    int measure(const std::string& str,Font face=Font::Body) const;
 };
 void draw_terminal(Canvas&,size_t selected,const std::string& status,const std::deque<Entry>& log,int scroll,const std::string& context);
 void draw_catalog(Canvas&,size_t group,size_t selected);

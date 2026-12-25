@@ -29,9 +29,9 @@ void present() {
 void add(std::string text,unsigned c=ink) {
     for(char& ch:text) if(static_cast<unsigned char>(ch)<32 || static_cast<unsigned char>(ch)>126) ch='?';
     do {
-        loglines.push_back({text.substr(0,91),c});
-        if(text.size()<=91) break;
-        text.erase(0,91);
+        loglines.push_back({text.substr(0,terminal_columns),c});
+        if(text.size()<=terminal_columns) break;
+        text.erase(0,terminal_columns);
     } while(true);
     while(loglines.size()>160) loglines.pop_front();
     scroll=0;
@@ -72,7 +72,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.0.6",green);
+    add("DevOpsNX2 0.0.7",green);
     add("Native Switch 2 terminal / diagnostic preview");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -150,10 +150,24 @@ int main() {
         for(const auto& line:reply.lines) add(line);
     };
     while(running && appletMainLoop()) {
-        SDL_Event e; while(SDL_PollEvent(&e)) if(e.type==SDL_QUIT) running=false;
+        int touch_nav=-1;
+        SDL_Event e;
+        while(SDL_PollEvent(&e)) {
+            if(e.type==SDL_QUIT) running=false;
+            if(e.type==SDL_FINGERDOWN) touch_nav=nav_at(int(e.tfinger.x*W),int(e.tfinger.y*H));
+        }
         padUpdate(&pad); auto buttons=padGetButtonsDown(&pad);
         if(buttons&HidNpadButton_Plus) break;
         if(!running) break;
+        const int current=profile_screen?1:catalog_screen?2:ssh_screen?3:0;
+        if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !probe.active() && !ssh.active()) {
+            if(ssh_screen) { ssh_ip.clear(); ssh_pin.clear(); ssh_result.clear(); ssh.clear_result(); }
+            profile_screen=catalog_screen=ssh_screen=false;
+            if(touch_nav==1) open_profiles();
+            else if(touch_nav==2) open_catalog();
+            else if(touch_nav==3) open_ssh();
+            buttons=0; // A simultaneous controller input must not act in the new screen.
+        }
         if(catalog_screen) {
             const auto& groups=command_catalog();
             if(buttons&HidNpadButton_B) catalog_screen=false;
@@ -242,11 +256,12 @@ int main() {
             else draw_terminal(canvas,selected,network?"SOCKET READY":"OFFLINE",loglines,scroll,active.empty()?"":"PROFILE: "+active);
             present(); SDL_Delay(16); continue;
         }
+        if(buttons&HidNpadButton_ZR) { open_ssh(); if(ssh_screen) { draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.active()?ssh.phase():ssh.outcome(),ssh_result,ssh_available,ssh.elapsed_ms()); present(); SDL_Delay(16); continue; } }
         if(buttons&HidNpadButton_ZL) { open_catalog(); if(catalog_screen) { draw_catalog(canvas,catalog_group,catalog_selected); present(); SDL_Delay(16); continue; } }
         if(buttons&HidNpadButton_Minus) { open_profiles(); if(profile_screen) { draw_profiles(canvas,profiles,profile_selected,active,notice,editing,draft,field,deleting); present(); SDL_Delay(16); continue; } }
         if(buttons&HidNpadButton_L) selected=(selected+devops::shortcuts.size()-1)%devops::shortcuts.size();
         if(buttons&HidNpadButton_R) selected=(selected+1)%devops::shortcuts.size();
-        if(buttons&HidNpadButton_Up) scroll=std::min(scroll+3,std::max(0,int(loglines.size())-19));
+        if(buttons&HidNpadButton_Up) scroll=std::min(scroll+3,std::max(0,int(loglines.size())-terminal_visible));
         if(buttons&HidNpadButton_Down) scroll=std::max(0,scroll-3);
         if(buttons&HidNpadButton_B) {
             devops::Lines lines; if(probe.cancel(lines)) for(const auto& line:lines) add(line,muted);
