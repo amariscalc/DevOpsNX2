@@ -6,7 +6,7 @@ struct Json {
     void ws(){while(p<s.size()&&(s[p]==' '||s[p]=='\t'||s[p]=='\r'||s[p]=='\n'))++p;}
     bool token(char c){ws();if(p==s.size()||s[p]!=c)return false;++p;return true;}
     bool literal(const char* v){ws();std::string t(v);if(s.compare(p,t.size(),t)!=0)return false;p+=t.size();return true;}
-    bool string(std::string& out){
+    bool string(std::string& out,size_t limit=1024,bool strict=false){
         out.clear();if(!token('"'))return false;
         while(p<s.size()){
             char c=s[p++];if(c=='"')return true;
@@ -26,7 +26,7 @@ struct Json {
                 }else if(c=='n'||c=='r'||c=='t'||c=='b'||c=='f')c=' ';
                 else if(c!='"'&&c!='\\'&&c!='/')return false;
             }
-            if(out.size()<1024)out+=c;
+            if(out.size()<limit)out+=c;else if(strict)return false;
         }
         return false;
     }

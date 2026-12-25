@@ -2,6 +2,7 @@
 #include "profiles.hpp"
 #include "cluster_snapshot.hpp"
 #include "cluster_access.hpp"
+#include "cluster_login_view.hpp"
 #include "github_state.hpp"
 #include "diagnostic_state.hpp"
 #include "command_palette.hpp"
@@ -34,6 +35,7 @@ public:
     void text(int x,int y,const std::string& str,unsigned color,Font face=Font::Body,int width=W);
     int measure(const std::string& str,Font face=Font::Body) const;
 };
+void draw_cluster_login(Canvas&,const std::string& endpoint,const LoginView&,bool token,bool id_token);
 void draw_cluster_access(Canvas&,const std::string& endpoint,const AccessQuery&,bool token,const ClusterAccessState&);
 void draw_cluster(Canvas&,const ClusterBrowser&,const std::string& notice);
 void draw_github(Canvas&,const std::string&,const GitHubState&,const std::string& access="Public / no token");

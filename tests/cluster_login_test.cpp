@@ -1,0 +1,38 @@
+#include "cluster_login.hpp"
+#include "cluster_review.hpp"
+#include <cassert>
+#include <iostream>
+using namespace devops;
+int main(){
+    assert(login_origin("https://id.example.invalid:443/oauth/device")=="https://id.example.invalid:443");
+    assert(!valid_login_url("http://id.example.invalid/device"));
+    assert(!valid_login_url("https://id.example.invalid@evil.invalid/device"));
+    assert(!valid_login_url("https://id.example.invalid/device?other=1"));
+    assert(!valid_login_url("https://id.example.invalid/a/../device"));
+    std::string t;
+    std::string origin="https://oauth.example.invalid";
+    assert(parse_oauth_redirect(origin+"/oauth/token/implicit#access_token=synthetic-token&token_type=Bearer",origin,t)&&t=="synthetic-token");
+    assert(!parse_oauth_redirect("https://other.invalid/oauth/token/implicit#access_token=synthetic-token&token_type=Bearer",origin,t));
+    assert(!parse_oauth_redirect(origin+"/oauth/token/implicit#access_token=one&access_token=two&token_type=Bearer",origin,t));
+    assert(!parse_oauth_redirect(origin+"/oauth/token/implicit#access_token=one&token_type=Bearer&error=denied",origin,t));
+    DeviceGrant d;
+    assert(parse_device_grant(R"({"device_code":"synthetic-code","user_code":"DEMO-CODE","verification_uri":"https://id.example.invalid/device","expires_in":900,"interval":5})",d));
+    assert(d.expires==900&&d.interval==5&&d.user_code=="DEMO-CODE");
+    assert(!parse_device_grant(R"({"device_code":"x","user_code":"y","verification_uri":"http://id.example.invalid","expires_in":900})",d));
+    assert(parse_device_token(R"({"error":"authorization_pending"})",true,t)==DeviceResult::Pending);
+    assert(parse_device_token(R"({"error":"slow_down"})",true,t)==DeviceResult::Slow);
+    assert(parse_device_token(R"({"token_type":"Bearer","id_token":"synthetic.id.token","access_token":"synthetic-access"})",true,t)==DeviceResult::Token&&t=="synthetic.id.token");
+    assert(parse_device_token(R"({"token_type":"Bearer","access_token":"synthetic-access"})",false,t)==DeviceResult::Token&&t=="synthetic-access");
+    assert(parse_device_token(R"({"token_type":"Bearer","access_token":"synthetic-access"})",true,t)==DeviceResult::Failed);
+    assert(parse_device_token(R"({"token_type":"Bearer","access_token":"synthetic-access","error":"denied"})",false,t)==DeviceResult::Failed);
+    ClusterLogin login;login.password_probe(origin,"demo-user",nullptr);
+    assert(login.view().phase==LoginPhase::Failed&&!login.busy());
+    login.device_start("https://one.invalid/device","https://two.invalid/token","demo-client","openid",true,nullptr);
+    assert(login.view().phase==LoginPhase::Failed&&!login.busy());
+    login.device_start("https://one.invalid/device","https://one.invalid/token","demo-client","openid",true,nullptr);
+    assert(login.view().phase==LoginPhase::Failed&&!login.busy());
+    login.select(LoginMethod::Token);assert(login.view().phase==LoginPhase::Idle);
+    ClusterReview review;assert(review.configure("cluster.example.invalid",6443));
+    std::string jwt(3000,'a');assert(review.set_token(jwt.data(),jwt.size()));review.remove_token();assert(!review.has_token());
+    std::cout<<"Cluster login method, origin, OAuth response, device code and fail-closed fixtures passed\n";
+}

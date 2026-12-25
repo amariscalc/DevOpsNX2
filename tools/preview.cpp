@@ -59,6 +59,17 @@ int main(int argc,char** argv) {
     review.verb=AccessVerb::Delete;
     draw_cluster_access(c,"https://cluster.example.invalid:6443",review,true,{AccessDecision::NotAllowed,201});
     if(!save(c,base+"/cluster-review-denied.ppm"))return 1;
+    LoginView login;
+    draw_cluster_login(c,"https://cluster.example.invalid:6443",login,false,true);
+    if(!save(c,base+"/cluster-login-token.ppm"))return 1;
+    login.method=LoginMethod::Password;login.phase=LoginPhase::PasswordRequired;login.authority="https://oauth.example.invalid";
+    login.message="Illustrative Basic challenge. Press A to enter password.";
+    draw_cluster_login(c,"https://cluster.example.invalid:6443",login,false,true);
+    if(!save(c,base+"/cluster-login-password.ppm"))return 1;
+    login.method=LoginMethod::Device;login.phase=LoginPhase::DeviceWaiting;login.authority="https://identity.example.invalid";
+    login.verification_uri="https://identity.example.invalid/device";login.user_code="DEMO-CODE";login.message="Illustrative device code. Complete sign-in on your phone.";
+    draw_cluster_login(c,"https://cluster.example.invalid:6443",login,false,true);
+    if(!save(c,base+"/cluster-login-sso.ppm"))return 1;
     GitHubState gh;
     draw_github(c,"demo-owner/demo-repo",gh);
     if(!save(c,base+"/github.ppm"))return 1;
@@ -118,7 +129,7 @@ int main(int argc,char** argv) {
     diag=DiagnosticSnapshot{};diag.state=CheckState::Failed;diag.dns_ms=26;diag.tcp_ms=58;diag.total_ms=168;diag.curl_code=60;diag.phase="Failed";diag.message="Illustrative desktop result. Certificate validation failed.";
     draw_diagnostics(c,true,true,"Local IPv4: 192.0.2.10",diag);
     if(!save(c,base+"/diagnostics-failure.ppm")) return 1;
-    std::deque<Entry> log{{"DevOpsNX2 0.1.9",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.2.0",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;

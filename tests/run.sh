@@ -15,6 +15,8 @@ if pkg-config --exists libcurl; then
   "$tmp/github" "$tmp/github-ca-fixture"
   "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src $(pkg-config --cflags libcurl) src/cluster_access.cpp src/cluster_review.cpp src/profiles.cpp src/github_session.cpp src/github_lookup.cpp src/github_state.cpp tests/cluster_review_test.cpp $(pkg-config --libs libcurl) -o "$tmp/review"
   "$tmp/review"
+  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src $(pkg-config --cflags libcurl) src/cluster_login.cpp src/cluster_review.cpp src/cluster_access.cpp src/profiles.cpp src/github_session.cpp src/github_lookup.cpp src/github_state.cpp tests/cluster_login_test.cpp $(pkg-config --libs libcurl) -o "$tmp/login"
+  "$tmp/login"
 else
   echo "Skipping diagnostic lifecycle tests: libcurl development files missing"
 fi

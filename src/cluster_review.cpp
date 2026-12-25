@@ -19,6 +19,7 @@ bool ClusterReview::set_token(const char* t,size_t n){
     }
     std::memcpy(token_.data(),t,n);return true;
 }
+void ClusterReview::wipe_token(){wipe_bytes(token_.data(),token_.size());}
 void ClusterReview::cleanup(){
     if(attached_)curl_multi_remove_handle(multi_,easy_);
     attached_=false;
@@ -58,7 +59,7 @@ void ClusterReview::start(const AccessQuery& q,const char* ca){
     auto opt=[&](CURLoption k,auto v){if(rc==CURLE_OK)rc=curl_easy_setopt(easy_,k,v);};
     opt(CURLOPT_URL,url.c_str());opt(CURLOPT_POST,1L);
     opt(CURLOPT_POSTFIELDS,payload_.c_str());opt(CURLOPT_POSTFIELDSIZE,long(payload_.size()));
-    opt(CURLOPT_HTTPHEADER,headers_);opt(CURLOPT_USERAGENT,"DevOpsNX2/0.1.9");
+    opt(CURLOPT_HTTPHEADER,headers_);opt(CURLOPT_USERAGENT,"DevOpsNX2/0.2.0");
     opt(CURLOPT_HTTPAUTH,long(CURLAUTH_BEARER));opt(CURLOPT_XOAUTH2_BEARER,token_.data());
     opt(CURLOPT_VERBOSE,0L);opt(CURLOPT_SSL_VERIFYPEER,1L);opt(CURLOPT_SSL_VERIFYHOST,2L);
     opt(CURLOPT_SSLVERSION,CURL_SSLVERSION_TLSv1_2);opt(CURLOPT_CAINFO,ca);

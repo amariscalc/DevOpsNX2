@@ -9,6 +9,7 @@
 #include "ssh_probe.hpp"
 #include "github_lookup.hpp"
 #include "cluster_review.hpp"
+#include "cluster_login.hpp"
 #include <algorithm>
 #include <deque>
 #include <cstdio>
@@ -77,7 +78,7 @@ bool read_cluster_token(ClusterReview& review){
     if(R_FAILED(rc))return false;
     swkbdConfigMakePresetPassword(&kbd);
     swkbdConfigSetPasswordFlag(&kbd,1);
-    swkbdConfigSetStringLenMax(&kbd,ClusterReview::max_token);
+    swkbdConfigSetStringLenMax(&kbd,1024);
     swkbdConfigSetHeaderText(&kbd,"Cluster access token (RAM only)");
     char buffer[4097]{};
     rc=swkbdShow(&kbd,buffer,sizeof(buffer));
@@ -86,6 +87,22 @@ bool read_cluster_token(ClusterReview& review){
     const bool accepted=R_SUCCEEDED(rc)&&review.set_token(buffer,size);
     wipe_bytes(buffer,sizeof(buffer));
     return accepted;
+}
+
+bool read_cluster_password(ClusterLogin& login,const char* ca){
+    SwkbdConfig kbd;
+    Result rc=swkbdCreate(&kbd,0);
+    if(R_FAILED(rc))return false;
+    swkbdConfigMakePresetPassword(&kbd);
+    swkbdConfigSetPasswordFlag(&kbd,1);
+    swkbdConfigSetStringLenMax(&kbd,256);
+    swkbdConfigSetHeaderText(&kbd,"OpenShift password (trusted OAuth origin)");
+    char buffer[1025]{};
+    rc=swkbdShow(&kbd,buffer,sizeof(buffer));swkbdClose(&kbd);
+    size_t n=0;while(n<sizeof(buffer)&&buffer[n])++n;
+    if(R_SUCCEEDED(rc)&&n<sizeof(buffer))login.password_submit(buffer,n,ca);
+    wipe_bytes(buffer,sizeof(buffer));
+    return R_SUCCEEDED(rc);
 }
 
 }
@@ -109,7 +126,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.1.9",green);
+    add("DevOpsNX2 0.2.0",green);
     add("Native Switch 2 DevOps workspace");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -129,6 +146,8 @@ int main() {
     bool github_screen=false,cluster_screen=false;
     ClusterBrowser cluster;
     ClusterReview cluster_review;
+    ClusterLogin cluster_login;
+    bool login_screen=false,login_id_token=true;
     AccessQuery access_query;
     bool review_screen=false;
     std::string cluster_notice;
@@ -136,7 +155,7 @@ int main() {
         if(probe.active()){add("Cancel or finish HTTPS before opening clusters.",muted);return;}
         return_home=dashboard_screen;dashboard_screen=false;cluster_screen=true;
         cluster.replace(demo_cluster());cluster_notice="Fictional data / no network";
-        review_screen=false;cluster_review.clear();
+        review_screen=false;cluster_review.clear();cluster_login.clear();login_screen=false;
     };
     std::string repo_target;
     GitHubView github_view=GitHubView::Repository;
@@ -287,10 +306,10 @@ int main() {
         if(buttons&HidNpadButton_Plus) break;
         if(!running) break;
         const int current=dashboard_screen?0:diagnostics_screen?1:profile_screen?3:catalog_screen?4:ssh_screen?5:github_screen?6:cluster_screen?7:2;
-        if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !environment_screen && !probe.active() && !ssh.active() && !github.active() && !job_lookup.active() && !cluster_review.active()) {
+        if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !environment_screen && !probe.active() && !ssh.active() && !github.active() && !job_lookup.active() && !cluster_review.active() && !cluster_login.busy()) {
             if(ssh_screen) { ssh_ip.clear(); ssh_pin.clear(); ssh_result.clear(); ssh.clear_result(); }
             if(github_screen){github.clear();repo_target.clear();jobs_screen=false;job_lookup.clear();github_session.clear();auth_notice.clear();}
-            if(cluster_screen){cluster.replace({});cluster_notice.clear();cluster_review.clear();review_screen=false;}
+            if(cluster_screen){cluster.replace({});cluster_notice.clear();cluster_review.clear();cluster_login.clear();login_screen=false;review_screen=false;}
             profile_screen=catalog_screen=ssh_screen=diagnostics_screen=palette_screen=github_screen=cluster_screen=false;
             if(touch_nav==0) dashboard_screen=true;
             else open_tool(touch_nav-1);
@@ -309,21 +328,62 @@ int main() {
         }
         if(cluster_screen){
             if(review_screen){
+                if(login_screen){
+                    const char* ca=curl_ok&&romfs?"romfs:/ca-bundle.pem":nullptr;
+                    if(cluster_login.busy()){
+                        if(buttons&HidNpadButton_B)cluster_login.cancel();
+                        else cluster_login.tick(cluster_review);
+                    }else if(buttons&HidNpadButton_B){
+                        cluster_login.cancel();login_screen=false;
+                    }else if(cluster_login.view().phase==LoginPhase::DeviceWaiting){
+                        if(buttons&HidNpadButton_A)cluster_login.device_poll(ca);
+                        else cluster_login.tick(cluster_review);
+                    }else if(buttons&HidNpadButton_X){
+                        cluster_review.remove_token();cluster_login.select(cluster_login.view().method);
+                    }else if(buttons&HidNpadButton_L||buttons&HidNpadButton_R){
+                        int delta=buttons&HidNpadButton_R?1:2;
+                        auto method=static_cast<LoginMethod>((int(cluster_login.view().method)+delta)%3);
+                        cluster_review.remove_token();cluster_login.select(method);
+                    }else if(buttons&HidNpadButton_ZL&&cluster_login.view().method==LoginMethod::Device&&!cluster_review.has_token()){
+                        login_id_token=!login_id_token;
+                    }else if(buttons&HidNpadButton_A&&!cluster_review.endpoint().empty()){
+                        auto method=cluster_login.view().method;
+                        if(cluster_login.view().phase==LoginPhase::Ready||cluster_review.has_token()){
+                            login_screen=false;
+                        }else if(method==LoginMethod::Token){
+                            if(read_cluster_token(cluster_review))login_screen=false;
+                        }else if(method==LoginMethod::Password){
+                            if(cluster_login.view().phase==LoginPhase::PasswordRequired)read_cluster_password(cluster_login,ca);
+                            else{
+                                std::string origin,user;
+                                if(keyboard(origin,"Trusted OpenShift OAuth origin (https://host)",253)&&keyboard(user,"OpenShift username",128))
+                                    cluster_login.password_probe(origin,user,ca);
+                            }
+                        }else{
+                            std::string auth,token_endpoint,client,scope;
+                            if(keyboard(auth,"Approved device authorization HTTPS endpoint",512)&&
+                               keyboard(token_endpoint,"Approved token HTTPS endpoint (same origin)",512)&&
+                               keyboard(client,"Registered public OIDC client ID",128)&&
+                               keyboard(scope,"Approved scope (e.g. openid)",256))
+                                cluster_login.device_start(auth,token_endpoint,client,scope,login_id_token,ca);
+                        }
+                    }
+                    if(login_screen)draw_cluster_login(canvas,cluster_review.endpoint(),cluster_login.view(),cluster_review.has_token(),login_id_token);
+                    else draw_cluster_access(canvas,cluster_review.endpoint(),access_query,cluster_review.has_token(),cluster_review.state());
+                    present();SDL_Delay(16);continue;
+                }
                 if(cluster_review.active()){
                     if(buttons&HidNpadButton_B)cluster_review.cancel();
                     else cluster_review.tick();
                 }else if(buttons&HidNpadButton_B){
-                    cluster_review.clear();review_screen=false;
+                    cluster_review.clear();cluster_login.clear();login_screen=false;review_screen=false;
                 }else if(buttons&HidNpadButton_X){
                     std::string v;
                     if(keyboard(v,"Authorized namespace / project",63)&&valid_access_namespace(v)){
                         access_query.space=v;cluster_review.reset_result();
                     }
                 }else if(buttons&HidNpadButton_Y){
-                    if(cluster_review.has_token()){
-                        // Explicit remove; no automatic reuse across profiles.
-                        for(const auto& p:profiles.items())if(p.name==active)cluster_review.configure(p.host,p.port?p.port:default_port(p.service));
-                    }else if(!cluster_review.endpoint().empty())read_cluster_token(cluster_review);
+                    login_screen=true;
                 }else if(buttons&HidNpadButton_A){
                     cluster_review.start(access_query,curl_ok&&romfs?"romfs:/ca-bundle.pem":nullptr);
                 }else{
@@ -340,7 +400,7 @@ int main() {
                 present();SDL_Delay(16);continue;
             }
             if(buttons&HidNpadButton_A){
-                cluster_review.clear();access_query={};access_query.kind=cluster.kind();
+                cluster_review.clear();cluster_login.clear();login_screen=false;access_query={};access_query.kind=cluster.kind();
                 for(const auto& p:profiles.items())if(p.name==active&&(p.service=="OpenShift"||p.service=="Kubernetes"))cluster_review.configure(p.host,p.port?p.port:default_port(p.service));
                 review_screen=true;
             }else if(buttons&HidNpadButton_B){cluster_screen=false;dashboard_screen=return_home;cluster.replace({});cluster_notice.clear();}
@@ -651,7 +711,7 @@ int main() {
         }
         SDL_Delay(16);
     }
-    devops::Lines discarded; probe.cancel(discarded); ssh.cancel(discarded); github.cancel(); job_lookup.cancel(); github_session.clear(); cluster_review.clear();
+    devops::Lines discarded; probe.cancel(discarded); ssh.cancel(discarded); github.cancel(); job_lookup.cancel(); github_session.clear(); cluster_review.clear(); cluster_login.clear();
     SDL_DestroyTexture(texture); SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit();
     if(curl_ok) curl_global_cleanup();
     if(romfs) romfsExit();

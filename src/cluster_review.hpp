@@ -5,13 +5,14 @@
 namespace devops {
 class ClusterReview {
 public:
-    static constexpr size_t max_token=1024;
+    static constexpr size_t max_token=4096;
     ClusterReview()=default;
     ~ClusterReview(){clear();}
     ClusterReview(const ClusterReview&)=delete;
     ClusterReview& operator=(const ClusterReview&)=delete;
     bool configure(const std::string& host,unsigned port);
     bool set_token(const char*,size_t);
+    void remove_token(){cancel();reset_result();wipe_token();}
     bool has_token()const{return token_[0]!=0;}
     const std::string& endpoint()const{return endpoint_;}
     const ClusterAccessState& state()const{return state_;}
@@ -22,6 +23,7 @@ public:
     void reset_result();
     void clear();
 private:
+    void wipe_token();
     void finish(AccessDecision);
     void cleanup();
     static size_t receive(char*,size_t,size_t,void*);

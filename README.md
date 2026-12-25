@@ -1,12 +1,12 @@
 # DevOpsNX2
 
-**Native DevOps workspace for Nintendo Switch 2 homebrew** · v0.1.9 source preview
+**Native DevOps workspace for Nintendo Switch 2 homebrew** · v0.2.0 source preview
 
-DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. The workspace combines a graphical terminal, connection profiles, custom environments, network diagnostics, offline CLI references, a read-only GitHub repository browser and a GitHub Actions run, job and step monitor, an offline OpenShift/Kubernetes resource explorer, and a live self-authorization review client. Public repositories work without credentials; an optional fine-grained GitHub token enables authorized private repository requests. Live AWS, Azure, cluster resource browsing and Chromium NX2 integration remain development goals. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
+DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. The workspace combines a graphical terminal, connection profiles, custom environments, network diagnostics, offline CLI references, a read-only GitHub repository browser and a GitHub Actions run, job and step monitor, an offline OpenShift/Kubernetes resource explorer, and a live self-authorization review client with three cluster sign-in methods. Public repositories work without credentials; an optional fine-grained GitHub token enables authorized private repository requests. Live AWS, Azure, cluster resource browsing and Chromium NX2 integration remain development goals. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
 ## Screenshots
 
-These screenshots are desktop renders produced by the same C++ framebuffer renderer used on the console. They show fictional profile names, addresses and fingerprints and do not represent a physical Nintendo Switch 2 run or an authenticated cloud session. Result screenshots are illustrative; SSH handshake states were independently tested with the desktop loopback fixture. The GitHub, Actions, jobs and cluster permission review screenshots use fictional data without a network request.
+These screenshots are desktop renders produced by the same C++ framebuffer renderer used on the console. They show fictional profile names, addresses and fingerprints and do not represent a physical Nintendo Switch 2 run or an authenticated cloud session. Result screenshots are illustrative; SSH handshake states were independently tested with the desktop loopback fixture. The GitHub, Actions, jobs and cluster permission review and sign-in screenshots use fictional data without a network request.
 
 <img src="docs/screenshots/dashboard.png" width="1000" alt="Workspace dashboard with five tools and local readiness indicators">
 
@@ -44,19 +44,41 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | --- | --- |
 | <img src="docs/screenshots/catalog-aws.png" width="640" alt="Offline AWS CLI command reference with illustrative output"> | <img src="docs/screenshots/catalog-openshift.png" width="640" alt="Offline OpenShift CLI command reference"> |
 
-## New in 0.1.9 — live cluster permission review
+## New in 0.2.0 — cluster authentication methods
+
+Open Clusters → A (Permissions) → Y (Sign in). L/R selects one of three methods, A starts the selected method, X removes the current token, and B returns or cancels an active request. Credentials and method configuration are session-only and tied to the selected API profile, not shared across clusters.
+
+| Method | Configuration and behavior |
+| --- | --- |
+| Access token | The existing masked keyboard accepts manually supplied tokens (up to 1024 characters). The in-memory session can now accept automatically obtained tokens up to 4096 characters. |
+| Username / Password | Enter the exact trusted OpenShift OAuth HTTPS origin and username. The documented `openshift-challenging-client` token response flow first probes for a Basic challenge without sending credentials; only then does A open a masked password prompt. The client accepts a matching OAuth token fragment from the same origin. It never follows redirects or forwards passwords. |
+| SSO / OIDC device code | Enter administrator-approved device authorization and token HTTPS endpoints on the same origin, the registered public client ID, and the required scope. ZL selects the token type (OIDC ID token by default, or access token if the cluster is explicitly configured to accept it). Complete sign-in at the displayed verification site using a phone or another trusted device. A requests the result, respecting the server's poll interval, slow-down and expiry. The device code is not shown or saved. |
+
+Password login is deliberately limited to OpenShift installations supporting the documented [challenge/implicit token response](https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/authentication_and_authorization/configuring-internal-oauth). Installations requiring interactive or redirected challenges, PKCE-only clients, SSO or MFA must use their supported sign-in flow instead. No passwords are sent to arbitrary redirect targets or collected from SSO webpages.
+
+The [OAuth device authorization grant](https://www.rfc-editor.org/rfc/rfc8628) requires an identity provider that supports device authorization, a public client registered by the administrator, and a cluster configured to accept the resulting token's issuer/audience/type. It is not a universal replacement for the OpenShift browser OAuth flow. Verification URLs with query strings and cross-origin device/token endpoints are not supported in this preview. Only use the code you initiated yourself; do not approve sign-ins initiated by another party. Native embedded browser, authorization-code/PKCE, corporate CA import, automatic discovery, silent refresh and server-side token revocation remain future work.
+
+TLS hostname/certificate verification remains mandatory. Login-related response bodies and redirects are never printed; app-owned credential buffers are cleared on a best-effort basis, not guaranteed erased from the OS or TLS library. The token must still be validated by the actual cluster, so a successful sign-in result is not proof of permission. Leaving review or switching profiles clears the local session. Cluster resource browsing remains offline.
+
+| Access token | OpenShift challenge login |
+| --- | --- |
+| <img src="docs/screenshots/cluster-login-token.png" width="640" alt="Access token sign-in method"> | <img src="docs/screenshots/cluster-login-password.png" width="640" alt="Simulated password challenge, no credentials"> |
+
+<img src="docs/screenshots/cluster-login-sso.png" width="1000" alt="Fictional SSO device code and verification site; not a real authorization">
+
+## Changes in 0.1.9 — live cluster permission review
 
 The application can ask the cluster authorization API about the connected user's own permissions through a [SelfSubjectAccessReview](https://kubernetes.io/docs/reference/kubernetes-api/definitions/self-subject-access-review-v1-authorization/). It submits only the selected namespace, resource kind and verb. A review does **not** read, create, update or delete that resource, and does not discover projects or list cluster resources. The server is the authority; the app has no hard-coded mapping from an environment category to a user's roles.
 
 1. In Connections, create/select an authorized OpenShift or Kubernetes profile with its trusted API hostname and port (set 6443 explicitly if required). Activate the profile.
 2. Open Clusters and press A to open Permissions. The exact HTTPS endpoint is shown before credentials are entered.
-3. Press X to enter a known namespace. Press Y to enter a short-lived access token issued for your own account and that cluster. Y again removes it. No token is stored in profiles, screenshots or logs. Do not enter production credentials in an unverified build.
+3. Press X to enter a known namespace. In 0.2.0, Y opens Sign in, where you may enter a short-lived access token issued for your own account and cluster or use a supported sign-in method. X in Sign in removes the local token. No token is stored in profiles, screenshots or logs. Do not enter production credentials in an unverified build.
 4. L/R selects one of seven supported resource kinds; ZL/ZR selects list, get, create, update or delete. A requests one review. There is no automatic permission scan. B cancels an active local request or leaves the screen; leaving clears the session.
 5. The result distinguishes Allowed, Not allowed, authentication rejection (401), forbidden review request (403), unavailable API and invalid/failed response. A denied review request is not a denied resource permission. Non-empty evaluation errors or conditional decisions are displayed as unknown. Every change of query clears its previous result.
 
 The review checks a namespace-wide resource kind and verb, not a named object, subresource, selector or admission policy. Named-object permissions may differ; even Allowed does not establish that a later operation will succeed. It does not retrieve Secret values or any resource body. The offline snapshot explorer is unchanged and remains separate.
 
-Transport requires TLS 1.2+, verified hostname and certificate, the bundled CA file, no redirects/proxy/netrc, async DNS and a bounded response. The token is held in an endpoint-bound session and cleared on exit; keyboard and application-owned token buffers are wiped on a best-effort basis, not a guarantee of system-wide memory erasure. Private CA import, SSO/OIDC login and token refresh are not implemented. The new network path is source-preview only; host tests exercise payload parsing, URL validation and fail-closed initialization using fictional fixtures, not a real authenticated cluster or console.
+Transport requires TLS 1.2+, verified hostname and certificate, the bundled CA file, no redirects/proxy/netrc, async DNS and a bounded response. The token is held in an endpoint-bound session and cleared on exit; keyboard and application-owned token buffers are wiped on a best-effort basis, not a guarantee of system-wide memory erasure. Private CA import and token refresh are not implemented. See 0.2.0 for the new device authorization option. The new network path is source-preview only; host tests exercise payload parsing, URL validation and fail-closed initialization using fictional fixtures, not a real authenticated cluster or console.
 
 | Permission review | Illustrative allowed response |
 | --- | --- |
@@ -474,6 +496,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores 
 - `src/cluster_snapshot.cpp`: bounded offline snapshot parser and namespace/resource navigation.
 - `src/cluster_access.cpp`: explicit authorization review query and strict result interpretation.
 - `src/cluster_review.cpp`: endpoint-bound session and cancellable verified TLS review transport.
+- `src/cluster_login.cpp`: cancellable HTTPS login state machine, OpenShift Basic challenge flow and device authorization; credential material is never part of the view model.
 - `tools/cluster_snapshot.py`: local summary conversion of approved resource lists.
 - `src/github_session.cpp`: non-copyable, repository-bound session credential and explicit buffer wiping.
 - `src/github_state.cpp`: portable UTC timestamp validation and run/job/step elapsed time.
@@ -497,7 +520,7 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 27 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. GitHub repository, runs, jobs, steps, session scoping, timing and fail-closed initialization tests also pass. Cluster V1/V2 snapshot validation, access-observation handling, browsing and offline conversion tests also pass. Cluster self-review request and result fixtures, endpoint scoping and missing-CA handling also pass. No authenticated live cluster test was run. Recreate the forty-one README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
+The 27 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. GitHub repository, runs, jobs, steps, session scoping, timing and fail-closed initialization tests also pass. Cluster V1/V2 snapshot validation, access-observation handling, browsing and offline conversion tests also pass. Cluster self-review request and result fixtures, endpoint scoping and missing-CA handling also pass. Cluster login fixtures cover origin validation, token response parsing, device authorization data, pending/slow-down responses and fail-closed initialization. No live identity provider or authenticated cluster test was run. Recreate the forty-four README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
 
 ```bash
 bash tests/ssh_integration.sh
