@@ -15,7 +15,7 @@ int main(int argc,char** argv) {
     profiles.upsert(0,{"Demo cloud","AWS","Lab"},error);
     profiles.upsert(1,{"Demo cluster","OpenShift","Development"},error);
     profiles.upsert(2,{"Demo terminal","SSH","Test"},error);
-    std::deque<Entry> log{{"DevOpsNX2 0.0.5",green},{"Native Switch 2 terminal / diagnostic preview",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.0.6",green},{"Native Switch 2 terminal / diagnostic preview",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;
@@ -38,4 +38,8 @@ int main(int argc,char** argv) {
          "Host-key mismatch. Connection closed without authentication.",
          "No trust was saved. Check the fingerprint through a trusted channel."},true,171);
     if(!save(c,base+"/ssh-mismatch.ppm")) return 1;
+    draw_catalog(c,0,1);
+    if(!save(c,base+"/catalog-aws.ppm")) return 1;
+    draw_catalog(c,2,1);
+    if(!save(c,base+"/catalog-openshift.ppm")) return 1;
 }

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/core.cpp src/providers.cpp tests/core_test.cpp -o "$tmp/core"
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/core.cpp src/catalog.cpp src/providers.cpp tests/core_test.cpp -o "$tmp/core"
 "$tmp/core"
 if pkg-config --exists libcurl; then
   # pkg-config expansions intentionally contain separate compiler and linker flags.
@@ -22,3 +22,4 @@ if pkg-config --exists libssh2; then
 else
   echo "Skipping SSH-enabled tests: libssh2 development files missing"
 fi
+PYTHONDONTWRITEBYTECODE=1 python3 tests/nro_test.py

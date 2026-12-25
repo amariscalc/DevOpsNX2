@@ -6,7 +6,7 @@ include $(DEVKITPRO)/libounce/switch2_rules
 TARGET := DevOpsNX2
 APP_TITLE := DevOpsNX2
 APP_AUTHOR := Alberto Antonio Mariscal Casado
-APP_VERSION := 0.0.5
+APP_VERSION := 0.0.6
 BUILD := build
 SOURCES := src
 ROMFS := romfs
@@ -30,7 +30,7 @@ export OFILES := $(notdir $(wildcard $(SOURCES)/*.cpp))
 export OFILES := $(OFILES:.cpp=.o)
 export INCLUDE := $(foreach dir,$(LIBDIRS),-I$(dir)/include) -I$(CURDIR)/src
 export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib)
-export NROFLAGS := --nacp=$(OUTPUT).nacp --romfsdir=$(CURDIR)/$(ROMFS)
+export NROFLAGS := --icon=$(TOPDIR)/icon.jpg --nacp=$(OUTPUT).nacp --romfsdir=$(CURDIR)/$(ROMFS)
 .PHONY: all clean $(BUILD)
 all: $(BUILD)
 $(BUILD):
@@ -41,7 +41,7 @@ clean:
 else
 .PHONY: all
 all: $(OUTPUT).nro
-$(OUTPUT).nro: $(OUTPUT).elf $(OUTPUT).nacp
+$(OUTPUT).nro: $(OUTPUT).elf $(OUTPUT).nacp $(TOPDIR)/icon.jpg
 $(OUTPUT).elf: $(OFILES)
 -include $(OFILES:.o=.d)
 endif

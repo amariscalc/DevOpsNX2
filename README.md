@@ -1,6 +1,6 @@
 # DevOpsNX2
 
-**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.0.5 source preview
+**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.0.6 source preview
 
 DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. This release establishes the UI, local command dispatcher, network diagnostics and future cloud-provider boundaries. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
@@ -20,7 +20,24 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | --- | --- |
 | <img src="docs/screenshots/ssh-verified.png" width="640" alt="SSH fingerprint match result with negotiated algorithms"> | <img src="docs/screenshots/ssh-mismatch.png" width="640" alt="SSH fingerprint mismatch that closes the transport"> |
 
-## New in 0.0.5
+| AWS command reference | OpenShift command reference |
+| --- | --- |
+| <img src="docs/screenshots/catalog-aws.png" width="640" alt="Offline AWS CLI command reference with illustrative output"> | <img src="docs/screenshots/catalog-openshift.png" width="640" alt="Offline OpenShift CLI command reference"> |
+
+## New in 0.0.6
+
+<img src="icon.jpg" width="120" alt="DevOpsNX2 original HBMenu application icon">
+
+- Original 256 × 256 HBMenu JPEG icon, embedded in the NRO during the build.
+- Offline graphical CLI reference catalog for AWS, Azure, OpenShift and Kubernetes. Nine predefined, read-only command references include purpose, prerequisites and clearly fictional sample output.
+- Press ZL from the terminal or enter `catalog` to browse references. Selecting a command transfers the reference text to the local terminal. An exact supported CLI command entered in the local terminal displays the same reference.
+- Active AWS, Azure, OpenShift or Kubernetes metadata profiles preselect the corresponding catalog tab.
+- Post-build structural validation checks NRO and asset headers, asset bounds, the exact embedded icon, NACP title/author/version and presence of ROMFS.
+- Six synthetic metadata validation cases and expanded dispatcher tests.
+
+The catalog is **not a cloud CLI or emulator**: it never executes a cloud command, sends requests, signs in or displays actual account data.
+
+## Changes in 0.0.5
 
 - Explicit SSH result states: verified, mismatch, failed, cancelled and timeout.
 - Elapsed time in milliseconds and negotiated key exchange / host-key algorithms following a successful verification. Editing either input clears the previous result.
@@ -72,12 +89,14 @@ Linux or WSL2, Docker, and a working local `ounce-devkit` image are required. Th
 ```bash
 git clone https://github.com/amariscalc/DevOpsNX2.git
 cd DevOpsNX2
-bash switch2.sh 2>&1 | tee build-005.log
+bash switch2.sh 2>&1 | tee build-006.log
 ```
 
 The script installs `switch-libssh2` when needed. If the optional portlib is incompatible with your SDK, build without SSH using `ENABLE_SSH=0 bash switch2.sh`. Other features remain available.
 
 To use a different local image: `IMAGE=my-image:tag bash switch2.sh`.
+
+The script checks the NRO icon, metadata and ROMFS presence before copying the binary to the distribution directory. If this check fails, see the build log; the previously distributed file (if present) is not updated.
 
 Copy `dist/switch/DevOpsNX2/DevOpsNX2.nro` to `sdmc:/switch/DevOpsNX2/DevOpsNX2.nro`, then launch it from HBMenu. No configuration is necessary. A working HBMenu and network access are prerequisites; this app does not install or modify system software.
 
@@ -92,6 +111,7 @@ Copy `dist/switch/DevOpsNX2/DevOpsNX2.nro` to `sdmc:/switch/DevOpsNX2/DevOpsNX2.
 | B | Cancel an active HTTPS check |
 | Y | Clear terminal |
 | − | Open profile manager |
+| ZL | Open offline command catalog |
 | + | Exit normally |
 
 ## Commands
@@ -105,6 +125,7 @@ Copy `dist/switch/DevOpsNX2/DevOpsNX2.nro` to `sdmc:/switch/DevOpsNX2/DevOpsNX2.
 | `tls sync` | Allow blocking DNS fallback explicitly |
 | `status` | Display runtime and TLS backend capabilities |
 | `providers` | List planned service modules |
+| `catalog` | Open graphical offline CLI reference catalog |
 | `profiles` | Open graphical local profile manager |
 | `ssh check` | Open manual SSH lab identity check |
 | `ssh status` | Show libssh2 build/runtime status |
@@ -113,6 +134,17 @@ Copy `dist/switch/DevOpsNX2/DevOpsNX2.nro` to `sdmc:/switch/DevOpsNX2/DevOpsNX2.
 | `exit` | Exit the app |
 
 TLS requests are driven by curl multi from the render loop. The default `tls` command requires curl asynchronous DNS support. The explicit `tls sync` command allows a synchronous resolver and may block the UI until resolution returns; cancellation and timeout cannot be guaranteed during that blocking resolver call. The keyboard is disabled during an active check. The app deliberately refuses unknown commands and does not accept tokens, private keys or passwords. Never enter corporate secrets into this preview.
+
+## Cloud command catalog
+
+The reference includes `aws --version`, `aws sts get-caller-identity`, `az version`, `az account show`, `oc version --client`, `oc whoami`, `oc project -q`, `kubectl version --client` and `kubectl config current-context`. All are references for the official desktop CLIs. The samples are fictional, and the same exact strings in DevOpsNX2 show help rather than executing anything.
+
+- L/R cycles providers.
+- Up/Down selects a reference.
+- A shows the reference in the terminal.
+- B returns without selecting.
+
+Documentation: [AWS CLI reference](https://docs.aws.amazon.com/cli/latest/reference/), [Microsoft Azure CLI reference](https://learn.microsoft.com/cli/azure/reference-index), [OpenShift CLI documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/), [kubectl reference](https://kubernetes.io/docs/reference/kubectl/).
 
 ## SSH lab identity check
 
@@ -147,6 +179,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv`. It stores only the na
 - `src/core.cpp`: exact-match command dispatcher, independent of platform and networking.
 - `src/providers.cpp`: provider descriptions and extension points.
 - `src/diagnostics.cpp`: local network and fixed HTTPS checks.
+- `src/catalog.cpp`: local command reference data and exact-match lookup.
 - `src/ssh_probe.cpp`: manual SSH handshake and strict host-key verification.
 - `src/profiles.cpp`: local validated profile storage.
 - `src/ui.cpp`: shared 1280 × 720 framebuffer drawing.
@@ -167,7 +200,7 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 18 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Recreate the six README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
+The 23 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks also pass. Recreate the eight README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
 
 ```bash
 bash tests/ssh_integration.sh
@@ -175,7 +208,15 @@ bash tests/ssh_integration.sh
 
 The test uses temporary files, an ephemeral loopback listening socket, and no existing SSH server or external address. It doesn't authenticate or run any remote command. If the environment cannot run OpenSSH in isolated mode, the integration script fails explicitly rather than claiming success.
 
-The Switch 2 cross-build and hardware behavior are **not verified** here: this environment does not have Docker or ounce-devkit. In particular, verify SDL2 texture rendering, applet availability, TLS trust, profile persistence on microSD, libssh2 link compatibility and lab handshake, and return to HBMenu on the console. The preview has no custom HBMenu icon.
+The Switch 2 cross-build and hardware behavior are **not verified** here: this environment does not have Docker or ounce-devkit. In particular, verify SDL2 texture rendering, applet availability, TLS trust, profile persistence on microSD, libssh2 link compatibility and lab handshake, and return to HBMenu on the console. The custom icon and post-build metadata check are implemented; actual NRO packaging has not yet been verified because no cross-build is available here.
+
+## Verify an NRO independently
+
+```bash
+python3 tools/check_nro.py dist/switch/DevOpsNX2/DevOpsNX2.nro
+```
+
+This checks structure and metadata, not execution correctness or trust of the ROMFS contents. Regenerate the icon with `python3 tools/make_icon.py` (Pillow required).
 
 ## Credits
 

@@ -1,4 +1,5 @@
 #include "core.hpp"
+#include "catalog.hpp"
 #include <cstdlib>
 #include <iostream>
 using namespace devops;
@@ -9,6 +10,7 @@ int main() {
     check(dispatch("tls").action==Action::TLS);
     check(dispatch("tls sync").action==Action::TLSSync);
     check(dispatch("status").action==Action::Status);
+    check(dispatch("catalog").action==Action::Catalog);
     check(dispatch("profiles").action==Action::Profiles);
     check(dispatch("ssh check").action==Action::SSHCheck);
     check(dispatch("ssh status").action==Action::SSHStatus);
@@ -16,11 +18,15 @@ int main() {
     check(dispatch("exit").action==Action::Exit);
     check(dispatch("providers").lines.size()==6);
     check(dispatch("aws help").lines[0].find("not connected")!=std::string::npos);
+    check(find_reference("aws sts get-caller-identity")!=nullptr);
+    check(dispatch("aws sts get-caller-identity").lines[0]=="OFFLINE REFERENCE - not executed");
+    check(dispatch("aws sts get-caller-identity --profile test").lines.size()==1);
+    check(command_catalog().size()==4);
     check(dispatch("oc get pods").action==Action::None);
     check(dispatch("aws secret").lines.size()==1);
     check(dispatch("net;tls").action==Action::None);
     check(dispatch("net\n").action==Action::None);
     check(dispatch(std::string(201,'a')).action==Action::None);
     check(dispatch("   ").lines.empty());
-    std::cout<<"18 core checks passed\n";
+    std::cout<<"23 core checks passed\n";
 }

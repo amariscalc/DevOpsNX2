@@ -2,6 +2,7 @@
 #include <SDL2/SDL.h>
 #include <curl/curl.h>
 #include "core.hpp"
+#include "catalog.hpp"
 #include "diagnostics.hpp"
 #include "ui.hpp"
 #include "profiles.hpp"
@@ -71,7 +72,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.0.5",green);
+    add("DevOpsNX2 0.0.6",green);
     add("Native Switch 2 terminal / diagnostic preview");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -97,7 +98,14 @@ int main() {
     std::string notice,active;
     profiles.load(profile_path,notice);
     if(!notice.empty()) add(notice,muted);
-    bool profile_screen=false,editing=false,deleting=false;
+    bool profile_screen=false,editing=false,deleting=false,catalog_screen=false;
+    size_t catalog_group=0,catalog_selected=0;
+    auto open_catalog=[&]() {
+        if(probe.active()) { add("Cancel or finish HTTPS before opening the catalog.",muted); return; }
+        catalog_screen=true; catalog_selected=0;
+        for(const auto& p:profiles.items()) if(p.name==active)
+            for(size_t i=0;i<command_catalog().size();++i) if(command_catalog()[i].name==p.service) catalog_group=i;
+    };
     size_t profile_selected=0,edit_index=0;
     int field=0;
     Profile draft;
@@ -125,6 +133,7 @@ int main() {
         if(reply.action==devops::Action::Clear) { loglines.clear(); scroll=0; }
         if(reply.action==devops::Action::Exit) running=false;
         if(reply.action==devops::Action::Profiles) open_profiles();
+        if(reply.action==devops::Action::Catalog) open_catalog();
         if(reply.action==devops::Action::SSHCheck) open_ssh();
         if(reply.action==devops::Action::SSHStatus) reply.lines=ssh_runtime();
         if(reply.action==devops::Action::Network) reply.lines=network?devops::network_status():devops::Lines{"Socket initialization failed."};
@@ -145,6 +154,24 @@ int main() {
         padUpdate(&pad); auto buttons=padGetButtonsDown(&pad);
         if(buttons&HidNpadButton_Plus) break;
         if(!running) break;
+        if(catalog_screen) {
+            const auto& groups=command_catalog();
+            if(buttons&HidNpadButton_B) catalog_screen=false;
+            else {
+                if(buttons&HidNpadButton_L) { catalog_group=(catalog_group+groups.size()-1)%groups.size(); catalog_selected=0; }
+                if(buttons&HidNpadButton_R) { catalog_group=(catalog_group+1)%groups.size(); catalog_selected=0; }
+                const auto& refs=groups[catalog_group].commands;
+                if(buttons&HidNpadButton_Up) catalog_selected=(catalog_selected+refs.size()-1)%refs.size();
+                if(buttons&HidNpadButton_Down) catalog_selected=(catalog_selected+1)%refs.size();
+                if(buttons&HidNpadButton_A) {
+                    for(const auto& line:reference_lines(refs[catalog_selected])) add(line);
+                    catalog_screen=false;
+                }
+            }
+            if(catalog_screen) draw_catalog(canvas,catalog_group,catalog_selected);
+            else draw_terminal(canvas,selected,network?"SOCKET READY":"OFFLINE",loglines,scroll,active.empty()?"":"PROFILE: "+active);
+            present(); SDL_Delay(16); continue;
+        }
         if(ssh_screen) {
             if(buttons&HidNpadButton_B) {
                 if(!ssh.cancel(ssh_result)) { ssh_screen=false; ssh_ip.clear(); ssh_pin.clear(); ssh_result.clear(); }
@@ -215,6 +242,7 @@ int main() {
             else draw_terminal(canvas,selected,network?"SOCKET READY":"OFFLINE",loglines,scroll,active.empty()?"":"PROFILE: "+active);
             present(); SDL_Delay(16); continue;
         }
+        if(buttons&HidNpadButton_ZL) { open_catalog(); if(catalog_screen) { draw_catalog(canvas,catalog_group,catalog_selected); present(); SDL_Delay(16); continue; } }
         if(buttons&HidNpadButton_Minus) { open_profiles(); if(profile_screen) { draw_profiles(canvas,profiles,profile_selected,active,notice,editing,draft,field,deleting); present(); SDL_Delay(16); continue; } }
         if(buttons&HidNpadButton_L) selected=(selected+devops::shortcuts.size()-1)%devops::shortcuts.size();
         if(buttons&HidNpadButton_R) selected=(selected+1)%devops::shortcuts.size();
@@ -225,14 +253,15 @@ int main() {
         }
         if(buttons&HidNpadButton_Y) run("clear");
         if(buttons&HidNpadButton_A) run(devops::shortcuts[selected]);
-        if(running && !ssh_screen && !profile_screen && (buttons&HidNpadButton_X)) {
+        if(running && !ssh_screen && !profile_screen && !catalog_screen && (buttons&HidNpadButton_X)) {
             if(probe.active()) add("Cancel or finish HTTPS before opening the keyboard.",muted);
             else { std::string command; if(keyboard(command)) run(command); }
         }
         devops::Lines result;
         if(running && probe.tick(result)) for(const auto& line:result) add(line);
         if(running) {
-            if(ssh_screen) draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.active()?ssh.phase():ssh.outcome(),ssh_result,ssh_available,ssh.elapsed_ms());
+            if(catalog_screen) draw_catalog(canvas,catalog_group,catalog_selected);
+            else if(ssh_screen) draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.active()?ssh.phase():ssh.outcome(),ssh_result,ssh_available,ssh.elapsed_ms());
             else if(profile_screen) draw_profiles(canvas,profiles,profile_selected,active,notice,editing,draft,field,deleting);
             else draw_terminal(canvas,selected,probe.active()?probe.phase():(network?"SOCKET READY":"OFFLINE"),loglines,scroll,active.empty()?"":"PROFILE: "+active);
             present();

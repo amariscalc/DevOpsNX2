@@ -1,6 +1,7 @@
 #include "ui.hpp"
 #include "font.hpp"
 #include "core.hpp"
+#include "catalog.hpp"
 #include <algorithm>
 namespace devops {
 void Canvas::rect(int x,int y,int w,int h,unsigned c) {
@@ -20,7 +21,7 @@ void Canvas::label(int x,int y,const std::string& str,unsigned c,int zoom,int ma
 }
 static void header(Canvas& c,const std::string& section) {
     c.rect(0,0,W,H,bg); c.label(32,20,"DevOpsNX2",green,2);
-    c.label(290,35,"v0.0.5 / "+section,muted); c.label(1000,35,"SWITCH 2",muted);
+    c.label(290,35,"v0.0.6 / "+section,muted); c.label(1000,35,"SWITCH 2",muted);
 }
 void draw_terminal(Canvas& c,size_t selected,const std::string& status,const std::deque<Entry>& log,int scroll,const std::string& context) {
     header(c,"native diagnostic terminal");
@@ -38,7 +39,37 @@ void draw_terminal(Canvas& c,size_t selected,const std::string& status,const std
     }
     c.label(1028,536,"NO CREDENTIALS",muted); c.label(1028,560,"DIAGNOSTIC MODE",muted);
     c.label(32,649,"A Run   X Keyboard   L/R Command   Up/Down Scroll   B Cancel TLS",ink);
-    c.label(32,675,"- Profiles   Y Clear   + Exit",ink);
+    c.label(32,675,"- Profiles   ZL Catalog   Y Clear   + Exit",ink);
+}
+void draw_catalog(Canvas& c,size_t group,size_t selected) {
+    header(c,"cloud command reference");
+    const auto& groups=command_catalog();
+    if(group>=groups.size()) return;
+    const auto& g=groups[group];
+    if(selected>=g.commands.size()) return;
+    c.rect(25,82,1230,565,panel);
+    c.label(48,103,"OFFLINE COMMAND CATALOG",ink);
+    c.label(880,103,"REFERENCE ONLY",muted);
+    for(size_t i=0;i<groups.size();++i) {
+        int x=48+int(i)*295;
+        c.rect(x,146,280,54,i==group?0x28455a:0x1d2c40);
+        if(i==group)c.rect(x,146,4,54,green);
+        c.label(x+15,162,groups[i].name,i==group?green:ink);
+    }
+    for(size_t i=0;i<g.commands.size();++i) {
+        int y=224+int(i)*69;
+        c.rect(48,y,545,60,i==selected?0x28455a:0x1d2c40);
+        if(i==selected)c.rect(48,y,4,60,green);
+        c.label(64,y+20,g.commands[i].command,ink,1,51);
+    }
+    const auto& r=g.commands[selected];
+    c.rect(612,224,620,353,0x1d2c40);
+    c.label(632,246,"PURPOSE",muted); c.label(632,274,r.purpose,ink,1,57);
+    c.label(632,327,"REQUIRES",muted); c.label(632,355,r.requirement,ink,1,57);
+    c.label(632,408,"ILLUSTRATIVE OUTPUT",muted); c.label(632,436,r.sample,green,1,57);
+    c.label(632,505,"Not executed. No account data.",muted);
+    c.label(48,608,"A shows this reference in the local terminal. No cloud API request is sent.",muted,1,116);
+    c.label(32,663,"L/R Provider   Up/Down Command   A View in terminal   B Back   + Exit",ink);
 }
 void draw_ssh(Canvas& c,const std::string& ip,const std::string& pin,int field,const std::string& phase,const std::vector<std::string>& result,bool available,long elapsed_ms) {
     header(c,"SSH / lab server identity");

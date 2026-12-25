@@ -21,6 +21,8 @@ cp /etc/ssl/certs/ca-certificates.crt romfs/ca-bundle.pem
 make clean
 make -j2 ENABLE_SSH="$ENABLE_SSH"
 test -s DevOpsNX2.nro
+if ! command -v python3 >/dev/null; then apt-get update && apt-get install -y --no-install-recommends python3; fi
+python3 tools/check_nro.py DevOpsNX2.nro
 mkdir -p dist/switch/DevOpsNX2
 cp DevOpsNX2.nro dist/switch/DevOpsNX2/
 '
