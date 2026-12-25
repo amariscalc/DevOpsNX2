@@ -15,7 +15,7 @@ int main(int argc,char** argv) {
     profiles.upsert(0,{"Demo cloud","AWS","Lab"},error);
     profiles.upsert(1,{"Demo cluster","OpenShift","Development"},error);
     profiles.upsert(2,{"Demo terminal","SSH","Test"},error);
-    std::deque<Entry> log{{"DevOpsNX2 0.0.4",green},{"Native Switch 2 terminal / diagnostic preview",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.0.5",green},{"Native Switch 2 terminal / diagnostic preview",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;
@@ -26,4 +26,16 @@ int main(int argc,char** argv) {
     draw_ssh(c,"192.168.10.20","SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",2,"PREVIEW",
         {"Fictional example. Obtain the actual fingerprint independently.","No connection made in this desktop render."},true);
     if(!save(c,base+"/ssh-check.ppm")) return 1;
+    draw_ssh(c,"192.168.10.20","SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",2,"VERIFIED",
+        {"DESKTOP PREVIEW - fictional address and fingerprint.",
+         "Host key matched the trusted SHA256 fingerprint.",
+         "Key exchange: curve25519-sha256",
+         "Host-key algorithm: ssh-ed25519",
+         "No authentication attempted."},true,127);
+    if(!save(c,base+"/ssh-verified.ppm")) return 1;
+    draw_ssh(c,"192.168.10.20","SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",2,"MISMATCH",
+        {"DESKTOP PREVIEW - fictional address and fingerprint.",
+         "Host-key mismatch. Connection closed without authentication.",
+         "No trust was saved. Check the fingerprint through a trusted channel."},true,171);
+    if(!save(c,base+"/ssh-mismatch.ppm")) return 1;
 }

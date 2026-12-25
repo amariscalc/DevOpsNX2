@@ -1,12 +1,12 @@
 # DevOpsNX2
 
-**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.0.4 source preview
+**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.0.5 source preview
 
 DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. This release establishes the UI, local command dispatcher, network diagnostics and future cloud-provider boundaries. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
 ## Screenshots
 
-These screenshots are desktop renders produced by the same C++ framebuffer renderer used on the console. They show fictional profile names and do not represent a physical Nintendo Switch 2 run or an authenticated cloud session.
+These screenshots are desktop renders produced by the same C++ framebuffer renderer used on the console. They show fictional profile names, addresses and fingerprints and do not represent a physical Nintendo Switch 2 run or an authenticated cloud session. Result screenshots illustrate states that were also independently tested with the desktop loopback fixture.
 
 | Terminal | Connection profiles |
 | --- | --- |
@@ -16,7 +16,20 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 
 <img src="docs/screenshots/ssh-check.png" width="900" alt="SSH lab identity check with fictional IPv4 and SHA256 fingerprint">
 
-## New in 0.0.4
+| SSH identity verified (illustrative desktop view) | SSH identity mismatch (illustrative desktop view) |
+| --- | --- |
+| <img src="docs/screenshots/ssh-verified.png" width="640" alt="SSH fingerprint match result with negotiated algorithms"> | <img src="docs/screenshots/ssh-mismatch.png" width="640" alt="SSH fingerprint mismatch that closes the transport"> |
+
+## New in 0.0.5
+
+- Explicit SSH result states: verified, mismatch, failed, cancelled and timeout.
+- Elapsed time in milliseconds and negotiated key exchange / host-key algorithms following a successful verification. Editing either input clears the previous result.
+- Real, controlled **desktop loopback integration tests** against an isolated OpenSSH fixture. A fresh temporary host key is generated for each test run. Authentication is disabled, no credentials are used, and the fixture is removed afterward.
+- Four integration cases passed using libssh2 1.11.1 on Linux: matching pin, mismatching pin, cancellation and timeout. These results validate the desktop transport, not the Switch port.
+- The loopback test entry point is compiled only for the test executable and is excluded from console builds. Production checks still require a manually entered RFC1918 IPv4 and port 22.
+- Six reproducible README screenshots, including verified and mismatched identity results.
+
+## Changes in 0.0.4
 
 - Optional native libssh2 transport from the official [devkitPro switch-libssh2 portlib](https://github.com/devkitPro/pacman-packages/blob/master/switch/libssh2/PKGBUILD).
 - Manual SSH identity test for one explicitly authorized RFC1918 IPv4 lab server on port 22, without DNS, credentials or command execution.
@@ -59,7 +72,7 @@ Linux or WSL2, Docker, and a working local `ounce-devkit` image are required. Th
 ```bash
 git clone https://github.com/amariscalc/DevOpsNX2.git
 cd DevOpsNX2
-bash switch2.sh 2>&1 | tee build-004.log
+bash switch2.sh 2>&1 | tee build-005.log
 ```
 
 The script installs `switch-libssh2` when needed. If the optional portlib is incompatible with your SDK, build without SSH using `ENABLE_SSH=0 bash switch2.sh`. Other features remain available.
@@ -110,7 +123,7 @@ For an authorized lab server only, obtain its actual host-key SHA256 fingerprint
 3. Move to Verify identity and press A. B cancels or returns to the terminal.
 4. The app closes the transport after the check. A mismatch or missing hash fails closed. It never prompts for a password, sends a key or opens a remote session.
 
-Only RFC1918 IPv4 addresses and port 22 are supported in this preview; no port ranges, scanning, discovered trust, stored endpoints, stored pins or remote commands. The inputs remain in memory until leaving the screen. Connection and interoperability testing on an authorized lab server and on hardware is still pending.
+Only RFC1918 IPv4 addresses and port 22 are supported in this preview; no port ranges, scanning, discovered trust, stored endpoints, stored pins or remote commands. The inputs remain in memory until leaving the screen. The isolated desktop OpenSSH fixture now validates the match/mismatch/cancel/timeout paths; interoperability with the devkitPro port and physical Switch 2 is still pending.
 
 ## Local profiles
 
@@ -143,7 +156,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv`. It stores only the na
 
 1. Validate rendering, keyboard, TLS trust and normal exit on physical Switch 2.
 2. Validate asynchronous curl support and local profile persistence on hardware.
-3. Validate the SSH identity check on hardware before designing an authenticated SSH session.
+3. Validate the SSH identity check on hardware; desktop loopback integration is complete.
 4. Evaluate authenticated read-only OpenShift/Kubernetes, AWS and Azure integrations using official APIs and temporary credentials.
 
 Future integrations must validate TLS, verify identities, follow least-privilege policies and avoid persistent plaintext credentials. Use only systems for which you have permission.
@@ -154,7 +167,15 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 18 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. No tests send network requests; the actual handshake is unverified. Recreate the four README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). The Switch 2 cross-build and hardware behavior are **not verified** here: this environment does not have Docker or ounce-devkit. In particular, verify SDL2 texture rendering, applet availability, TLS trust, profile persistence on microSD, libssh2 link compatibility and lab handshake, and return to HBMenu on the console. The preview has no custom HBMenu icon.
+The 18 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Recreate the six README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
+
+```bash
+bash tests/ssh_integration.sh
+```
+
+The test uses temporary files, an ephemeral loopback listening socket, and no existing SSH server or external address. It doesn't authenticate or run any remote command. If the environment cannot run OpenSSH in isolated mode, the integration script fails explicitly rather than claiming success.
+
+The Switch 2 cross-build and hardware behavior are **not verified** here: this environment does not have Docker or ounce-devkit. In particular, verify SDL2 texture rendering, applet availability, TLS trust, profile persistence on microSD, libssh2 link compatibility and lab handshake, and return to HBMenu on the console. The preview has no custom HBMenu icon.
 
 ## Credits
 

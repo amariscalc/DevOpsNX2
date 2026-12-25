@@ -73,12 +73,33 @@ void SshProbe::reset() {
 std::string SshProbe::phase() const {
     return state_==1?"TCP CONNECT":state_==2?"SSH HANDSHAKE":"IDLE";
 }
+long SshProbe::elapsed_ms() const {
+    if(!active()) return last_elapsed_ms_;
+    return static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-started_).count());
+}
+void SshProbe::finish(const char* outcome,Lines& output) {
+    last_elapsed_ms_=elapsed_ms();
+    outcome_=outcome;
+    output.push_back("Elapsed: "+std::to_string(last_elapsed_ms_)+" ms");
+    reset();
+}
 bool SshProbe::start(const std::string& ip,const std::string& pin,Lines& out) {
     if(active()) { out={"SSH identity check already active."}; return false; }
+    outcome_="NOT STARTED"; last_elapsed_ms_=0;
     if(!valid_lab_ipv4(ip)) { out={"Enter a private LAN IPv4 address (RFC1918)."}; return false; }
+    return start_endpoint(ip,22,pin,out);
+}
+#if defined(DEVOPS_SSH_TEST_LOOPBACK) && !defined(__SWITCH__)
+bool SshProbe::start_test_loopback(unsigned short port,const std::string& pin,Lines& out) {
+    if(active() || port==0) return false;
+    outcome_="NOT STARTED"; last_elapsed_ms_=0;
+    return start_endpoint("127.0.0.1",port,pin,out);
+}
+#endif
+bool SshProbe::start_endpoint(const std::string& ip,unsigned short port,const std::string& pin,Lines& out) {
     if(!valid_sha256_pin(pin)) { out={"Enter the trusted SHA256: fingerprint (43 base64 chars)."}; return false; }
 #ifndef DEVOPS_HAVE_SSH2
-    out=ssh_runtime(); return false;
+    (void)ip; (void)port; out=ssh_runtime(); return false;
 #else
     if(libssh2_init(0)!=0) { out={"Unable to initialize libssh2."}; return false; }
     initialized_=true;
@@ -94,12 +115,12 @@ bool SshProbe::start(const std::string& ip,const std::string& pin,Lines& out) {
     if(fd_<0 || fd_>=FD_SETSIZE) { out={"Unable to allocate SSH socket."}; reset(); return false; }
     int flags=fcntl(fd_,F_GETFL,0);
     if(flags<0 || fcntl(fd_,F_SETFL,flags|O_NONBLOCK)<0) { out={"Unable to configure nonblocking socket."}; reset(); return false; }
-    sockaddr_in address{}; address.sin_family=AF_INET; address.sin_port=htons(22);
+    sockaddr_in address{}; address.sin_family=AF_INET; address.sin_port=htons(port);
     if(inet_pton(AF_INET,ip.c_str(),&address.sin_addr)!=1) { out={"Invalid address."}; reset(); return false; }
     int rc=connect(fd_,reinterpret_cast<sockaddr*>(&address),sizeof(address));
     if(rc<0 && errno!=EINPROGRESS && errno!=EWOULDBLOCK) { out={"TCP connection failed (errno "+std::to_string(errno)+")."}; reset(); return false; }
     state_=rc==0?2:1;
-    expected_=pin; deadline_=std::chrono::steady_clock::now()+std::chrono::seconds(8);
+    expected_=pin; started_=std::chrono::steady_clock::now(); deadline_=started_+std::chrono::seconds(8); outcome_="IN PROGRESS";
     out={"SSH identity check started. No credentials sent."}; return true;
 #endif
 }
@@ -108,28 +129,35 @@ bool SshProbe::tick(Lines& out) {
     (void)out; return false;
 #else
     if(!active()) return false;
-    if(std::chrono::steady_clock::now()>=deadline_) { out={"SSH identity check timed out."}; reset(); return true; }
+    if(std::chrono::steady_clock::now()>=deadline_) { out={"SSH identity check timed out."}; finish("TIMEOUT",out); return true; }
     if(state_==1) {
         fd_set writes; FD_ZERO(&writes); FD_SET(fd_,&writes);
         timeval timeout{};
         int r=select(fd_+1,nullptr,&writes,nullptr,&timeout);
         if(r==0 || (r<0 && errno==EINTR)) return false;
         int e=0; socklen_t len=sizeof(e);
-        if(r<0 || getsockopt(fd_,SOL_SOCKET,SO_ERROR,&e,&len)<0 || e!=0) { out={"SSH TCP connection failed."}; reset(); return true; }
+        if(r<0 || getsockopt(fd_,SOL_SOCKET,SO_ERROR,&e,&len)<0 || e!=0) { out={"SSH TCP connection failed."}; finish("TCP FAILED",out); return true; }
         state_=2;
     }
     int rc=libssh2_session_handshake(session_,fd_);
     if(rc==LIBSSH2_ERROR_EAGAIN) return false;
-    if(rc!=0) { out={"SSH handshake failed ("+std::to_string(rc)+")."}; reset(); return true; }
+    if(rc!=0) { out={"SSH handshake failed ("+std::to_string(rc)+")."}; finish("HANDSHAKE FAILED",out); return true; }
     const auto* hash=reinterpret_cast<const unsigned char*>(libssh2_hostkey_hash(session_,LIBSSH2_HOSTKEY_HASH_SHA256));
-    if(!hash) out={"SHA256 host-key fingerprint unavailable. Connection closed."};
-    else if(!fingerprint_matches(hash,expected_)) out={"Host-key mismatch. Connection closed without authentication."};
-    else out={"Host key matched the trusted SHA256 fingerprint.","Identity verified against the supplied pin. No authentication attempted."};
-    reset(); return true;
+    if(!hash) { out={"SHA256 host-key fingerprint unavailable. Connection closed."}; finish("UNVERIFIED",out); }
+    else if(!fingerprint_matches(hash,expected_)) { out={"Host-key mismatch. Connection closed without authentication."}; finish("MISMATCH",out); }
+    else {
+        out={"Host key matched the trusted SHA256 fingerprint.","Identity verified against the supplied pin. No authentication attempted."};
+        const char* kex=libssh2_session_methods(session_,LIBSSH2_METHOD_KEX);
+        const char* key=libssh2_session_methods(session_,LIBSSH2_METHOD_HOSTKEY);
+        if(kex) out.push_back(std::string("Key exchange: ")+kex);
+        if(key) out.push_back(std::string("Host-key algorithm: ")+key);
+        finish("VERIFIED",out);
+    }
+    return true;
 #endif
 }
 bool SshProbe::cancel(Lines& out) {
     if(!active()) return false;
-    reset(); out={"SSH identity check cancelled."}; return true;
+    out={"SSH identity check cancelled."}; finish("CANCELLED",out); return true;
 }
 }

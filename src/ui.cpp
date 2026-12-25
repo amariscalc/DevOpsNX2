@@ -20,7 +20,7 @@ void Canvas::label(int x,int y,const std::string& str,unsigned c,int zoom,int ma
 }
 static void header(Canvas& c,const std::string& section) {
     c.rect(0,0,W,H,bg); c.label(32,20,"DevOpsNX2",green,2);
-    c.label(290,35,"v0.0.4 / "+section,muted); c.label(1000,35,"SWITCH 2",muted);
+    c.label(290,35,"v0.0.5 / "+section,muted); c.label(1000,35,"SWITCH 2",muted);
 }
 void draw_terminal(Canvas& c,size_t selected,const std::string& status,const std::deque<Entry>& log,int scroll,const std::string& context) {
     header(c,"native diagnostic terminal");
@@ -40,7 +40,7 @@ void draw_terminal(Canvas& c,size_t selected,const std::string& status,const std
     c.label(32,649,"A Run   X Keyboard   L/R Command   Up/Down Scroll   B Cancel TLS",ink);
     c.label(32,675,"- Profiles   Y Clear   + Exit",ink);
 }
-void draw_ssh(Canvas& c,const std::string& ip,const std::string& pin,int field,const std::string& phase,const std::vector<std::string>& result,bool available) {
+void draw_ssh(Canvas& c,const std::string& ip,const std::string& pin,int field,const std::string& phase,const std::vector<std::string>& result,bool available,long elapsed_ms) {
     header(c,"SSH / lab server identity");
     c.rect(25,82,1230,565,panel);
     c.label(48,103,"VERIFY SSH SERVER IDENTITY",ink);
@@ -52,7 +52,10 @@ void draw_ssh(Canvas& c,const std::string& ip,const std::string& pin,int field,c
     c.label(66,248,"TRUSTED SHA256 HOST-KEY FINGERPRINT",muted);
     c.label(66,275,pin.empty()?"Enter fingerprint from your server administrator":pin,ink,1,112);
     c.rect(48,331,1184,59,field==2?0x28455a:0x1d2c40);
-    c.label(66,350,"VERIFY IDENTITY ONLY",green); c.label(800,350,phase,green,1,40);
+    c.label(66,350,"VERIFY IDENTITY ONLY",green);
+    const bool bad=phase=="MISMATCH"||phase=="TCP FAILED"||phase=="HANDSHAKE FAILED"||phase=="TIMEOUT"||phase=="UNVERIFIED";
+    const unsigned state_color=bad?0xff7882:phase=="VERIFIED"?green:muted;
+    c.label(650,350,phase+(elapsed_ms>0?" / "+std::to_string(elapsed_ms)+" ms":""),state_color,1,55);
     c.label(48,408,"Use an authorized lab server. Obtain its fingerprint through a trusted channel.",muted,1,116);
     c.label(48,432,"No password, private key, shell, or command execution. Nothing is saved.",muted,1,116);
     int y=478;

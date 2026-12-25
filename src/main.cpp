@@ -71,7 +71,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.0.4",green);
+    add("DevOpsNX2 0.0.5",green);
     add("Native Switch 2 terminal / diagnostic preview");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -90,7 +90,7 @@ int main() {
 #endif
     auto open_ssh=[&]() {
         if(probe.active()) { add("Cancel or finish HTTPS before opening SSH.",muted); return; }
-        ssh_screen=true; ssh_field=0; ssh_result=ssh_runtime();
+        ssh.clear_result(); ssh_screen=true; ssh_field=0; ssh_result=ssh_runtime();
     };
     const std::string profile_path="sdmc:/switch/DevOpsNX2/profiles.tsv";
     ProfileStore profiles;
@@ -152,13 +152,13 @@ int main() {
                 if(buttons&HidNpadButton_Up) ssh_field=(ssh_field+2)%3;
                 if(buttons&HidNpadButton_Down) ssh_field=(ssh_field+1)%3;
                 if(buttons&HidNpadButton_A) {
-                    if(ssh_field==0) { std::string v; if(keyboard(v,"Authorized lab IPv4",15)) ssh_ip=v; }
-                    else if(ssh_field==1) { std::string v; if(keyboard(v,"Trusted SHA256 fingerprint",50)) ssh_pin=v; }
+                    if(ssh_field==0) { std::string v; if(keyboard(v,"Authorized lab IPv4",15)) { ssh_ip=v; ssh.clear_result(); ssh_result={"Address edited. Verify identity again."}; } }
+                    else if(ssh_field==1) { std::string v; if(keyboard(v,"Trusted SHA256 fingerprint",50)) { ssh_pin=v; ssh.clear_result(); ssh_result={"Fingerprint edited. Verify identity again."}; } }
                     else if(ssh_available) ssh.start(ssh_ip,ssh_pin,ssh_result);
                     else ssh_result={"SSH backend or socket service unavailable."};
                 }
             }
-            if(ssh_screen) { ssh.tick(ssh_result); draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.phase(),ssh_result,ssh_available); }
+            if(ssh_screen) { ssh.tick(ssh_result); draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.active()?ssh.phase():ssh.outcome(),ssh_result,ssh_available,ssh.elapsed_ms()); }
             else draw_terminal(canvas,selected,network?"SOCKET READY":"OFFLINE",loglines,scroll,active.empty()?"":"PROFILE: "+active);
             present(); SDL_Delay(16); continue;
         }
@@ -232,7 +232,7 @@ int main() {
         devops::Lines result;
         if(running && probe.tick(result)) for(const auto& line:result) add(line);
         if(running) {
-            if(ssh_screen) draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.phase(),ssh_result,ssh_available);
+            if(ssh_screen) draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.active()?ssh.phase():ssh.outcome(),ssh_result,ssh_available,ssh.elapsed_ms());
             else if(profile_screen) draw_profiles(canvas,profiles,profile_selected,active,notice,editing,draft,field,deleting);
             else draw_terminal(canvas,selected,probe.active()?probe.phase():(network?"SOCKET READY":"OFFLINE"),loglines,scroll,active.empty()?"":"PROFILE: "+active);
             present();

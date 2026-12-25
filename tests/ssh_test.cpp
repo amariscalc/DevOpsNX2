@@ -16,8 +16,8 @@ int main() {
     check(!valid_sha256_pin("SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB"));
     check(!fingerprint_matches(nullptr,pin));
     SshProbe p; Lines output;
-    check(!p.active()); check(!p.tick(output)); check(!p.cancel(output));
-    check(!p.start("8.8.8.8",pin,output)); check(!p.active());
+    check(!p.active()); check(p.outcome()=="NOT RUN"); check(p.elapsed_ms()==0); check(!p.tick(output)); check(!p.cancel(output));
+    check(!p.start("8.8.8.8",pin,output)); check(!p.active()); check(p.outcome()=="NOT STARTED"); p.clear_result(); check(p.outcome()=="NOT RUN");
     check(!p.start("192.168.1.20","bad",output)); check(!p.active());
     check(!ssh_runtime().empty());
     std::cout<<"SSH offline validation and fingerprint checks passed (no network requests)\n";
