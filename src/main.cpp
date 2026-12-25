@@ -72,12 +72,13 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.1.0",green);
+    add("DevOpsNX2 0.1.1",green);
     add("Native Switch 2 terminal / diagnostic preview");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
     add("Type help or select a command with L/R.");
     size_t selected=0; bool running=true;
+    CommandPalette palette; bool palette_screen=false;
     bool dashboard_screen=true,return_home=false,diagnostics_screen=false;
     std::string local_ip="Not checked (Y to refresh)";
     int dashboard_selected=0;
@@ -141,8 +142,9 @@ int main() {
     };
     auto run=[&](const std::string& cmd) {
         auto reply=devops::dispatch(cmd);
-        // Do not echo arbitrary input; credentials accidentally entered are not retained.
-        if(std::find(devops::shortcuts.begin(),devops::shortcuts.end(),cmd)!=devops::shortcuts.end()) add("nx2> "+cmd,green);
+        // Only canonical allowlisted commands may enter the terminal echo or history.
+        const auto canonical=canonical_command(cmd);
+        if(!canonical.empty()) { add("nx2> "+canonical,green); palette.remember(canonical); }
         else add("nx2> [command submitted]",green);
         if(reply.action==devops::Action::Clear) { loglines.clear(); scroll=0; }
         if(reply.action==devops::Action::Exit) running=false;
@@ -201,7 +203,7 @@ int main() {
         const int current=dashboard_screen?0:diagnostics_screen?1:profile_screen?3:catalog_screen?4:ssh_screen?5:2;
         if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !probe.active() && !ssh.active()) {
             if(ssh_screen) { ssh_ip.clear(); ssh_pin.clear(); ssh_result.clear(); ssh.clear_result(); }
-            profile_screen=catalog_screen=ssh_screen=diagnostics_screen=false;
+            profile_screen=catalog_screen=ssh_screen=diagnostics_screen=palette_screen=false;
             if(touch_nav==0) dashboard_screen=true;
             else open_tool(touch_nav-1);
             buttons=0; // A simultaneous controller input must not act in the new screen.
@@ -243,6 +245,7 @@ int main() {
                 if(buttons&HidNpadButton_Up) catalog_selected=(catalog_selected+refs.size()-1)%refs.size();
                 if(buttons&HidNpadButton_Down) catalog_selected=(catalog_selected+1)%refs.size();
                 if(buttons&HidNpadButton_A) {
+                    palette.remember(refs[catalog_selected].command);
                     for(const auto& line:reference_lines(refs[catalog_selected])) add(line);
                     catalog_screen=false; dashboard_screen=false; // Reference output belongs in the terminal.
                 }
@@ -328,6 +331,30 @@ int main() {
             else draw_base();
             present(); SDL_Delay(16); continue;
         }
+        if(palette_screen) {
+            if(buttons&HidNpadButton_B) { palette_screen=false; }
+            else if(buttons&HidNpadButton_X) {
+                std::string query;
+                if(keyboard(query,"Search public commands (no secrets)",200)) palette.search(query);
+            } else if((buttons&HidNpadButton_Y)&&palette.group()==7&&!palette.searching()) {
+                palette.clear_history();
+            } else {
+                if(buttons&HidNpadButton_L) palette.cycle(-1);
+                if(buttons&HidNpadButton_R) palette.cycle(1);
+                if(buttons&HidNpadButton_Up) palette.move(-1);
+                if(buttons&HidNpadButton_Down) palette.move(1);
+                if(buttons&HidNpadButton_A) {
+                    const auto cmd=palette.selected();
+                    if(!cmd.empty()) { palette_screen=false; run(cmd); }
+                }
+            }
+            if(palette_screen) {draw_command_palette(canvas,palette);present();}
+            SDL_Delay(16); continue;
+        }
+        if(!probe.active()&&(buttons&(HidNpadButton_Left|HidNpadButton_Right))) {
+            palette.open((buttons&HidNpadButton_Left)?7:0);palette_screen=true;
+            draw_command_palette(canvas,palette);present();SDL_Delay(16);continue;
+        }
         if(buttons&HidNpadButton_ZR) { open_ssh(); if(ssh_screen) { draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.active()?ssh.phase():ssh.outcome(),ssh_result,ssh_available,ssh.elapsed_ms()); present(); SDL_Delay(16); continue; } }
         if(buttons&HidNpadButton_ZL) { open_catalog(); if(catalog_screen) { draw_catalog(canvas,catalog_group,catalog_selected); present(); SDL_Delay(16); continue; } }
         if(buttons&HidNpadButton_Minus) { open_profiles(); if(profile_screen) { draw_profiles(canvas,profiles,profile_browser,active,notice,editing,draft,field,deleting); present(); SDL_Delay(16); continue; } }
@@ -344,7 +371,18 @@ int main() {
         if(buttons&HidNpadButton_A) run(devops::shortcuts[selected]);
         if(running && !ssh_screen && !profile_screen && !catalog_screen && !diagnostics_screen && (buttons&HidNpadButton_X)) {
             if(probe.active()) add("Cancel or finish HTTPS before opening the keyboard.",muted);
-            else { std::string command; if(keyboard(command)) run(command); }
+            else {
+                std::string command;
+                if(keyboard(command)) {
+                    const auto canonical=canonical_command(command);
+                    if(!canonical.empty()) run(canonical);
+                    else {
+                        palette.search(command);
+                        if(!palette.entries().empty()) palette_screen=true;
+                        else run(command);
+                    }
+                }
+            }
         }
         devops::Lines result;
         if(running && probe.tick(result)) for(const auto& line:result) add(line);
@@ -353,6 +391,7 @@ int main() {
             else if(catalog_screen) draw_catalog(canvas,catalog_group,catalog_selected);
             else if(ssh_screen) draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.active()?ssh.phase():ssh.outcome(),ssh_result,ssh_available,ssh.elapsed_ms());
             else if(profile_screen) draw_profiles(canvas,profiles,profile_browser,active,notice,editing,draft,field,deleting);
+            else if(palette_screen) draw_command_palette(canvas,palette);
             else draw_base();
             present();
         }

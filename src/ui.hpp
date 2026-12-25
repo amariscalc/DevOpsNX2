@@ -1,6 +1,7 @@
 #pragma once
 #include "profiles.hpp"
 #include "diagnostic_state.hpp"
+#include "command_palette.hpp"
 #include <cstdint>
 #include <deque>
 #include <string>
@@ -31,6 +32,7 @@ public:
 };
 void draw_diagnostics(Canvas&,bool socket_ready,bool https_ready,const std::string& local,const DiagnosticSnapshot&);
 void draw_dashboard(Canvas&,int selected,const DashboardState& state);
+void draw_command_palette(Canvas&,const CommandPalette&);
 void draw_terminal(Canvas&,size_t selected,const std::string& status,const std::deque<Entry>& log,int scroll,const std::string& context);
 void draw_catalog(Canvas&,size_t group,size_t selected);
 void draw_ssh(Canvas&,const std::string& ip,const std::string& pin,int field,const std::string& phase,const std::vector<std::string>& result,bool available,long elapsed_ms=0);

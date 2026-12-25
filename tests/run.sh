@@ -5,6 +5,8 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/core.cpp src/catalog.cpp src/providers.cpp tests/core_test.cpp -o "$tmp/core"
 "$tmp/core"
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/command_palette.cpp src/core.cpp src/catalog.cpp src/providers.cpp tests/palette_test.cpp -o "$tmp/palette"
+"$tmp/palette"
 if pkg-config --exists libcurl; then
   # pkg-config expansions intentionally contain separate compiler and linker flags.
   "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src $(pkg-config --cflags libcurl) src/diagnostics.cpp tests/diagnostics_test.cpp $(pkg-config --libs libcurl) -o "$tmp/diag"
@@ -22,6 +24,6 @@ if pkg-config --exists libssh2; then
 else
   echo "Skipping SSH-enabled tests: libssh2 development files missing"
 fi
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/ui.cpp src/core.cpp src/catalog.cpp src/providers.cpp src/profiles.cpp tests/ui_test.cpp -o "$tmp/ui"
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/ui.cpp src/command_palette.cpp src/core.cpp src/catalog.cpp src/providers.cpp src/profiles.cpp tests/ui_test.cpp -o "$tmp/ui"
 "$tmp/ui"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/nro_test.py

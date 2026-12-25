@@ -1,6 +1,6 @@
 # DevOpsNX2
 
-**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.1.0 source preview
+**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.1.1 source preview
 
 DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. This release establishes the UI, local command dispatcher, network diagnostics and future cloud-provider boundaries. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
@@ -13,6 +13,12 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | Terminal | First launch with unavailable services (illustrative) |
 | --- | --- |
 | <img src="docs/screenshots/terminal.png" width="640" alt="Native terminal with a local profile context and redesigned sidebar"> | <img src="docs/screenshots/dashboard-first-run.png" width="640" alt="Dashboard with no selected profile and unavailable backends"> |
+
+<img src="docs/screenshots/command-palette.png" width="1000" alt="Command palette filtered to AWS references">
+
+| Prefix search | Recent commands |
+| --- | --- |
+| <img src="docs/screenshots/command-search.png" width="640" alt="Canonical command suggestions from a prefix"> | <img src="docs/screenshots/command-history.png" width="640" alt="Session-only command history"> |
 
 <img src="docs/screenshots/diagnostics.png" width="1000" alt="Network diagnostics center before any request">
 
@@ -38,7 +44,19 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | --- | --- |
 | <img src="docs/screenshots/catalog-aws.png" width="640" alt="Offline AWS CLI command reference with illustrative output"> | <img src="docs/screenshots/catalog-openshift.png" width="640" alt="Offline OpenShift CLI command reference"> |
 
-## New in 0.1.0 — network diagnostics center
+## New in 0.1.1 — terminal command palette
+
+- Native command palette accessible with D-pad Right from the terminal, and a recent-command view with D-pad Left. Both are disabled while HTTPS is running.
+- Eight groups: All, Local, SSH, AWS, Azure, OpenShift, Kubernetes and Recent. L/R cycles groups, Up/Down selects and A uses the selected command.
+- X opens the system keyboard for prefix search. In the terminal, an exact recognized command runs as before; an incomplete matching prefix opens the suggestion list. Search does not execute a suggested command until A is pressed.
+- Provider references remain offline and are explicitly labelled with their purpose and prerequisites.
+- Session-only recent history holds at most 12 distinct canonical commands, most recent first. Unknown text, search prefixes, clear and exit are excluded. Y clears the history from the Recent group.
+- Canonical command echo and history are restricted to the same predefined public commands and reference strings. Arbitrary input is neither echoed nor retained by the palette; nothing is written to storage.
+- Three new rendered screenshots and tests for exact matching, prefix search, grouping, recent history bounds, deduplication and unknown-input rejection.
+
+No new authenticated cloud sessions, arbitrary shell execution or credential entry are implemented.
+
+## Changes in 0.1.0 — network diagnostics center
 
 - Dedicated native Network diagnostics screen accessible from the dashboard, sidebar or the `diagnostics` terminal command.
 - Refresh the local IPv4 through the platform network information service with Y. Press A to explicitly start a verified HTTPS HEAD request to the fixed public endpoint `https://example.com/`. B cancels an active check or returns to the originating view.
@@ -150,7 +168,7 @@ Linux or WSL2, Docker, and a working local `ounce-devkit` image are required. Th
 ```bash
 git clone https://github.com/amariscalc/DevOpsNX2.git
 cd DevOpsNX2
-bash switch2.sh 2>&1 | tee build-010.log
+bash switch2.sh 2>&1 | tee build-011.log
 ```
 
 The script installs `switch-libssh2` when needed. If the optional portlib is incompatible with your SDK, build without SSH using `ENABLE_SSH=0 bash switch2.sh`. Other features remain available.
@@ -191,7 +209,8 @@ The last observation is shared with the terminal in memory. Graphical HTTPS chec
 | --- | --- |
 | L / R | Cycle built-in commands |
 | A | Run selected command |
-| X | Open system software keyboard and submit a command |
+| X | Open system keyboard; run exact command or show matching suggestions |
+| D-pad Left / Right | Open recent commands / command palette |
 | D-pad Up / Down | Scroll output |
 | B | Cancel an active HTTPS check, otherwise return to Overview |
 | Y | Clear terminal |
@@ -200,6 +219,20 @@ The last observation is shared with the terminal in memory. Graphical HTTPS chec
 | ZR | Open SSH identity check |
 | Tap sidebar (experimental) | Switch views when no diagnostic or profile edit is active |
 | + | Exit normally |
+
+### Command palette
+
+| Input | Action |
+| --- | --- |
+| L / R | Cycle provider or Recent group |
+| Up / Down | Select a command |
+| X | Search a command prefix |
+| A | Use selected canonical command |
+| Y | Clear recent history (Recent group only) |
+| B | Return to terminal |
+| + | Exit normally |
+
+The palette does not store raw search text. The 12-entry history exists only in memory until exit; clearing terminal output does not clear it. To remove the recent list, open Recent and press Y. Never type secrets into the keyboard.
 
 ## Commands
 
@@ -266,6 +299,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv`. It stores only the na
 
 - `src/main.cpp`: controller, native keyboard, SDL2 renderer and bounded terminal output.
 - `src/core.cpp`: exact-match command dispatcher, independent of platform and networking.
+- `src/command_palette.cpp`: canonical command allowlist, provider groups, prefix suggestions and bounded session history.
 - `src/providers.cpp`: provider descriptions and extension points.
 - `src/diagnostics.cpp`: local network and fixed HTTPS checks.
 - `src/diagnostic_state.hpp`: platform-independent diagnostic snapshot used by the terminal probe and graphical renderer.
@@ -291,7 +325,7 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 24 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks and the framebuffer/navigation tests also pass. Recreate the fifteen README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
+The 24 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. Recreate the eighteen README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
 
 ```bash
 bash tests/ssh_integration.sh

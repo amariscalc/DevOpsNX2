@@ -39,6 +39,10 @@ int main() {
     draw_dashboard(c,3,DashboardState{true,true,true,16,false,std::string(32,'W'),"OpenShift","Production"});
     std::deque<Entry> log{{"A long line of terminal output",ink}};
     draw_terminal(c,0,"SOCKET READY",log,0,"PROFILE: "+std::string(32,'W'));
+    CommandPalette palette; palette.open(0); draw_command_palette(c,palette);
+    palette.search("oc ");draw_command_palette(c,palette);
+    palette.search("no match");draw_command_palette(c,palette);
+    palette.remember("net");palette.open(7);draw_command_palette(c,palette);
     ProfileStore profiles; Profile draft{"Example","AWS","Lab"};
     std::string notice; assert(profiles.upsert(0,draft,notice));
     assert(profile_filter_at(268,182)==0 && profile_filter_at(434,229)==1);

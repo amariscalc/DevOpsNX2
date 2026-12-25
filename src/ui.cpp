@@ -34,7 +34,7 @@ void section(Canvas& c,const std::string& title,const std::string& sub) {
     c.text(268,98,title,ink,Font::Heading,960);c.text(269,142,sub,muted,Font::Small,960);
 }
 enum class Screen {Overview,Diagnostics,Terminal,Profiles,Catalog,SSH};
-void shell(Canvas& c,Screen active) {
+void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.rect(0,0,W,H,bg);
     c.rect(0,0,W,84,surface);
     c.rect(0,83,W,1,line);
@@ -42,7 +42,7 @@ void shell(Canvas& c,Screen active) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.1.0",ink,raised);
+    badge(c,1058,25,"v0.1.1",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH"};
@@ -52,8 +52,8 @@ void shell(Canvas& c,Screen active) {
         int y=110+i*49; bool sel=int(active)==i;
         if(sel){c.round_rect(30,y,206,43,12,raised);c.round_rect(30,y+6,4,31,2,cyan);}
         c.text(43,y+7,marks[i],sel?cyan:subdued,Font::Mono,27);
-        c.text(78,y+6,names[i],sel?ink:muted,Font::Body,(!sel&&active==Screen::Terminal&&shortkeys[i][0])?115:148);
-        if(!sel && active==Screen::Terminal && shortkeys[i][0]) {int w=c.measure(shortkeys[i],Font::Small)+14;c.round_rect(226-w,y+8,w,26,7,card);c.text(233-w,y+10,shortkeys[i],muted,Font::Small,w-9);}
+        c.text(78,y+6,names[i],sel?ink:muted,Font::Body,(!sel&&show_shortcuts&&active==Screen::Terminal&&shortkeys[i][0])?115:148);
+        if(!sel && show_shortcuts && active==Screen::Terminal && shortkeys[i][0]) {int w=c.measure(shortkeys[i],Font::Small)+14;c.round_rect(226-w,y+8,w,26,7,card);c.text(233-w,y+10,shortkeys[i],muted,Font::Small,w-9);}
     }
     c.rect(38,411,190,1,line);
     c.text(40,428,"CAPABILITIES",subdued,Font::Small,190);
@@ -239,6 +239,45 @@ void draw_diagnostics(Canvas& c,bool socket_ready,bool https_ready,const std::st
     if(busy) hints(c,{{"B","Cancel check"},{"+","Exit"}});
     else hints(c,{{"A","Run HTTPS check"},{"Y","Refresh local IPv4"},{"B","Back"},{"+","Exit"}});
 }
+void draw_command_palette(Canvas& c,const CommandPalette& p) {
+    shell(c,Screen::Terminal,false);section(c,"Command palette","Select a local command or an offline provider reference");
+    const auto& groups=palette_groups();
+    for(size_t n=0;n<groups.size();++n) {
+        const int x=268+int(n)*124;const bool sel=!p.searching()&&n==p.group();
+        focus(c,x,182,120,48,sel);
+        c.text(x+13,195,groups[n],sel?cyan:muted,Font::Small,98);
+    }
+    block(c,268,244,568,388);block(c,848,244,408,388);
+    c.text(285,257,p.searching()?"Matching commands":p.group()==7?"Recent commands":"Available commands",ink,Font::Strong,522);
+    const auto& entries=p.entries();
+    const auto top=p.page_start();
+    for(size_t n=top;n<entries.size()&&n<top+CommandPalette::page_size;++n) {
+        const int y=294+int(n-top)*48;
+        focus(c,283,y,538,43,n==p.cursor());
+        c.text(298,y+10,entries[n],ink,Font::Mono,506);
+    }
+    if(entries.empty()) paragraph(c,285,306,516,p.group()==7&&!p.searching()?"No recent commands yet. Select an available command first.":"No matches. Press X to search again or L/R to browse.");
+    c.text(285,598,entries.empty()?"0 commands":std::to_string(top+1)+"-"+std::to_string(std::min(entries.size(),top+CommandPalette::page_size))+" of "+std::to_string(entries.size()),muted,Font::Small,520);
+    const auto command=p.selected();
+    c.text(866,257,"Selected command",ink,Font::Strong,372);
+    if(!command.empty()){
+        const auto* ref=find_reference(command);
+        badge(c,866,299,ref?"Offline reference":"Local command",ref?amber:green,ref?0x392f21:0x203b39);
+        paragraph(c,866,348,368,command,ink,2);
+        if(ref) {
+            c.text(866,421,"Purpose",muted,Font::Small,368);
+            paragraph(c,866,447,368,ref->purpose,ink,2);
+            c.text(866,515,"Prerequisite",muted,Font::Small,368);
+            paragraph(c,866,541,368,ref->requirement,muted,2);
+        } else {
+            const std::string desc=command=="tls sync"?"Explicit blocking DNS fallback. The UI may pause.":command=="tls"?"Run the fixed verified HTTPS check.":command=="exit"?"Close DevOpsNX2.":command=="clear"?"Clear terminal output.":"Run this built-in action or show its local help.";
+            paragraph(c,866,422,368,desc,ink,3);
+        }
+    } else paragraph(c,866,309,368,"Choose a command to see its purpose.");
+    c.text(866,598,"No arbitrary shell or cloud execution",muted,Font::Small,372);
+    if(p.group()==7&&!p.searching())hints(c,{{"L/R","Group"},{"Up/Down","Select"},{"A","Use"},{"X","Search"},{"Y","Clear recent"},{"B","Back"},{"+","Exit"}});
+    else hints(c,{{"L/R","Group"},{"Up/Down","Select"},{"A","Use"},{"X","Search"},{"B","Back"},{"+","Exit"}});
+}
 void draw_terminal(Canvas& c,size_t selected,const std::string& status,const std::deque<Entry>& log,int scroll,const std::string& context) {
     shell(c,Screen::Terminal);section(c,"Terminal",context.empty()?"Local diagnostic session":context);
     badge(c,1000,113,status,status=="OFFLINE"?red:green,status=="OFFLINE"?0x422a32:0x203b39);
@@ -254,7 +293,7 @@ void draw_terminal(Canvas& c,size_t selected,const std::string& status,const std
     c.text(302,592,">",green,Font::Strong,22);
     c.text(328,592,shortcuts[selected],ink,Font::Mono,704);
     c.text(1090,595,"L / R select",muted,Font::Small,126);
-    hints(c,{{"A","Run"},{"X","Keyboard"},{"L/R","Command"},{"Up/Down","Scroll"},{"B","Back / cancel TLS"},{"Y","Clear"},{"+","Exit"}});
+    hints(c,{{"A","Run"},{"X","Keyboard"},{"Left/Right","Recent / menu"},{"L/R","Command"},{"Up/Down","Scroll"},{"B","Back / cancel"},{"Y","Clear"},{"+","Exit"}});
 }
 void draw_catalog(Canvas& c,size_t group,size_t selected) {
     shell(c,Screen::Catalog);section(c,"CLI library","Offline command references / no cloud request");
