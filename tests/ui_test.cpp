@@ -20,8 +20,8 @@ int main() {
     assert(nav_at(30,148)==-1 && nav_at(30,152)==1);
     assert(nav_at(100,194)==2 && nav_at(100,236)==3);
     assert(nav_at(100,278)==4 && nav_at(100,320)==5 && nav_at(100,362)==6);
-    assert(nav_at(236,355)==-1 && nav_at(100,404)==7 && nav_at(100,446)==-1);
-    assert(dashboard_at(268,302)==0 && dashboard_at(1255,371)==0);
+    assert(nav_at(236,355)==-1 && nav_at(100,404)==7 && nav_at(100,446)==8 && nav_at(100,488)==-1);
+    assert(dashboard_at(268,302)==0 && dashboard_at(1255,371)==7 && dashboard_at(760,331)==-1);
     assert(dashboard_at(268,384)==1 && dashboard_at(600,384)==2 && dashboard_at(932,384)==3);
     assert(dashboard_at(268,506)==4 && dashboard_at(600,506)==5 && dashboard_at(932,506)==6);
     assert(dashboard_at(592,384)==-1 && dashboard_at(268,372)==-1);
@@ -30,6 +30,7 @@ int main() {
     assert(dashboard_move(1,1,0)==2 && dashboard_move(2,0,1)==5);
     assert(dashboard_move(4,0,-1)==1 && dashboard_move(1,0,-1)==0);
     assert(dashboard_move(5,1,1)==6);
+    assert(dashboard_move(0,1,0)==7 && dashboard_move(7,-1,0)==0 && dashboard_move(7,0,1)==3 && dashboard_move(3,0,-1)==7);
     draw_diagnostics(c,true,true,"Not checked",DiagnosticSnapshot{});
     DiagnosticSnapshot diag; diag.state=CheckState::Complete;diag.dns_ms=20;diag.tcp_ms=50;diag.tls_ms=110;diag.total_ms=160;diag.http_status=200;diag.curl_code=0;
     draw_diagnostics(c,true,true,"Local IPv4: 192.0.2.10",diag);
@@ -56,6 +57,8 @@ int main() {
     live.phase=LivePhase::Forbidden;draw_cluster_live(c,"https://cluster.example.invalid:6443",lq,live,0,"API");
     DetailState detail;detail.phase=LivePhase::Ready;detail.fields={{"Status","Running"},{"Ready","1/1"}};
     draw_cluster_detail(c,lq,detail,99);
+    CloudBrowser cb;cb.replace(demo_cloud(CloudProvider::AWS));draw_cloud(c,cb,"Demo AWS","Development","Demo");
+    cb.replace(demo_cloud(CloudProvider::Azure));cb.move_kind(1);draw_cloud(c,cb,"","","Demo");
     draw_dashboard(c,0,DashboardState{});
     draw_dashboard(c,3,DashboardState{true,true,true,16,false,std::string(32,'W'),"OpenShift","Production"});
     std::deque<Entry> log{{"A long line of terminal output",ink}};

@@ -2,7 +2,7 @@
 
 **Native DevOps workspace for Nintendo Switch 2 homebrew.** Created by [@amariscalc](https://github.com/amariscalc).
 
-DevOpsNX2 is a C++17 and SDL2 application built with libounce for an existing, working HBMenu environment. It brings a terminal, connection profiles, custom environments, network diagnostics, OpenShift/Kubernetes browsing, GitHub and GitHub Actions together in a controller-friendly workspace. It is an independent homebrew source preview, not a port of the official cloud CLIs or a general-purpose shell.
+DevOpsNX2 is a C++17 and SDL2 application built with libounce for an existing, working HBMenu environment. It brings a terminal, connection profiles, custom environments, network diagnostics, OpenShift/Kubernetes browsing, GitHub, GitHub Actions and offline cloud inventories together in a controller-friendly workspace. It is an independent homebrew source preview, not a port of the official cloud CLIs or a general-purpose shell.
 
 <img src="docs/screenshots/dashboard.png" width="1000" alt="DevOpsNX2 workspace dashboard">
 
@@ -19,7 +19,7 @@ DevOpsNX2 is a C++17 and SDL2 application built with libounce for an existing, w
 | GitHub Actions | Recent workflow runs, jobs and steps, status and elapsed time (read-only) |
 | Terminal / diagnostics | Native software keyboard, command palette, local IPv4, verified HTTPS checks and timings |
 | SSH | Manual authorized lab server identity check, optional libssh2 |
-| AWS / Azure | Offline CLI reference and profile metadata; live APIs not yet implemented |
+| AWS / Azure | Profile-bound offline inventory import, resource filters and CLI reference; no live API or cloud sign-in yet |
 | Chromium NX2 | Planned browser integration |
 
 All screenshots are desktop renders created using the native C++ framebuffer renderer. They display fictional data, not a physical console run or real authenticated cloud response. Additional examples are in [docs/screenshots](docs/screenshots).
@@ -125,6 +125,25 @@ Open GitHub (dashboard X or `github`). X selects an exact owner/repository, A ex
 
 The Actions view displays up to five recent runs (first page), selected run status, UTC timing and estimated duration. L/R cycles local filters (All, Success, Active, Needs review, Other), with counts covering only the loaded page. Needs review includes failed, timed-out, action-required, startup-failure and stale completed runs; other or unknown statuses remain visible in Other/All. Up/Down selects a visible run; ZR requests jobs for that exact run (first five jobs, latest attempt). In jobs, L/R cycles jobs and Up/Down selects steps; the progress bar shows server-reported counts of completed steps, including failed and skipped steps, not estimated time or workflow-wide completion. A refreshes, B cancels or returns. No logs, artifacts, dispatch, reruns, remote cancellation or writes are implemented. Timing is illustrative, not billable duration.
 
+## AWS and Azure inventory
+
+| AWS | Azure |
+| --- | --- |
+| <img src="docs/screenshots/cloud-aws.png" width="640" alt="Fictional AWS inventory"> | <img src="docs/screenshots/cloud-azure.png" width="640" alt="Fictional Azure inventory"> |
+
+<img src="docs/screenshots/cloud-local.png" width="1000" alt="Illustrative profile-bound local inventory">
+
+Open Cloud from the dashboard, sidebar or the `cloud` command. Left/Right changes provider (resets to fictional demo); L/R changes resource kind and Up/Down selects a resource. Y restores the fictional demo. To load your own approved offline inventory, first activate an AWS or Azure connection in Connections, then open the matching provider and press X.
+
+Copy a reviewed tab-separated file to `sdmc:/switch/DevOpsNX2/aws.tsv` or `sdmc:/switch/DevOpsNX2/azure.tsv`. The first line is `DEVOPSNX2_CLOUD_V1<TAB>provider<TAB>exact profile name`. Each subsequent row is `kind<TAB>name<TAB>location<TAB>state` (literal tabs, no header). Example files: [AWS](docs/examples/aws.tsv), [Azure](docs/examples/azure.tsv). Adapt the profile label to your active connection.
+
+- AWS kinds: EC2, EKS, RDS, S3, Lambda.
+- Azure kinds: VM, AKS, Storage, AppService, SQL.
+- Common snapshot states: Available, Running, Stopped, Pending, Failed, Unknown. These are manually normalized snapshot labels, not inferred cloud health.
+- Names and locations accept ASCII letters, numbers, dots, underscores and hyphens; up to 256 rows and 64 KiB. Duplicate rows, unknown kinds, invalid states, unexpected columns and provider/profile mismatches are rejected.
+
+Only include inventory metadata you are authorized to keep on microSD. Do not copy credentials, tokens, private keys, connection strings or raw API responses. The parser does not verify the provenance or freshness of an offline file; a matching profile label is a local organization check, not an authorization check. This view makes no network requests and cannot establish AWS/Azure identity, discover resources, or modify cloud infrastructure.
+
 ## Diagnostics and SSH
 
 | Verified HTTPS example | SSH identity check |
@@ -157,7 +176,7 @@ Copy `dist/switch/DevOpsNX2/DevOpsNX2.nro` to `sdmc:/switch/DevOpsNX2/DevOpsNX2.
 
 | Input | Action |
 | --- | --- |
-| D-pad | Move between seven workspace tool cards |
+| D-pad | Move between eight workspace tool cards |
 | A | Open selected tool |
 | X | Open GitHub repository browser |
 | Tap card (experimental) | Open that tool |
@@ -218,11 +237,12 @@ The palette does not store raw search text. The 12-entry history exists only in 
 | `tls` | Check DNS/TCP/verified HTTPS to the fixed public endpoint with async DNS |
 | `tls sync` | Allow blocking DNS fallback explicitly |
 | `status` | Display runtime and TLS backend capabilities |
-| `providers` | List planned service modules |
+| `providers` | List service modules |
 | `catalog` | Open graphical offline CLI reference catalog |
 | `github` | Open GitHub repository browser |
 | `actions` | Open GitHub Actions run monitor |
 | `cluster` | Open cluster explorer, permission review and authenticated browser |
+| `cloud` | Open offline AWS/Azure inventory |
 | `profiles` | Open graphical local profile manager |
 | `ssh check` | Open manual SSH lab identity check |
 | `ssh status` | Show libssh2 build/runtime status |
@@ -289,6 +309,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores 
 | `src/cluster_login.cpp`, `src/cluster_review.cpp` | Endpoint-bound sessions, verified TLS authentication, permission review and metadata transport |
 | `src/cluster_live.cpp`, `src/cluster_detail.cpp`, `src/cluster_access.cpp`, `src/cluster_snapshot.cpp` | Live metadata pagination, bounded named Table detail, permission decisions and offline summary model |
 | `src/github_lookup.cpp`, `src/github_session.cpp`, `src/github_state.cpp` | Repository-scoped read-only API client and view models |
+| `src/cloud_inventory.cpp` | Bounded local cloud inventory parsing, provider/kind filters and profile-label matching |
 | `src/providers.cpp`, `src/integrations.hpp` | Provider integrations and extension registry |
 | `tools/` | Screenshot renderer, offline exporter, fonts, icon and NRO validation |
 
@@ -300,7 +321,7 @@ bash tools/screenshots.sh
 python3 tools/check_nro.py dist/switch/DevOpsNX2/DevOpsNX2.nro
 ```
 
-Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, run filters and completed-step counts, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
+Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, run filters and completed-step counts, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation, including AWS/Azure inventory limits and profile matching. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
 
 Optional isolated OpenSSH handshake test (OpenSSH server, ssh-keygen, Python 3 and host libssh2 required):
 

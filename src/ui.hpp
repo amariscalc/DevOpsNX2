@@ -1,5 +1,6 @@
 #pragma once
 #include "profiles.hpp"
+#include "cloud_inventory.hpp"
 #include "cluster_snapshot.hpp"
 #include "cluster_access.hpp"
 #include "cluster_live.hpp"
@@ -46,6 +47,7 @@ void draw_github(Canvas&,const std::string&,const GitHubState&,const std::string
 void draw_actions(Canvas&,const std::string&,const GitHubState&,size_t selected,const std::string& access="Public / no token",RunFilter filter=RunFilter::All);
 void draw_jobs(Canvas&,const std::string& target,const WorkflowRun&,const GitHubState&,size_t job,size_t step,const std::string& access="Public / no token");
 void draw_diagnostics(Canvas&,bool socket_ready,bool https_ready,const std::string& local,const DiagnosticSnapshot&);
+void draw_cloud(Canvas&,const CloudBrowser&,const std::string& active,const std::string& environment,const std::string& notice);
 void draw_dashboard(Canvas&,int selected,const DashboardState& state);
 void draw_command_palette(Canvas&,const CommandPalette&);
 void draw_terminal(Canvas&,size_t selected,const std::string& status,const std::deque<Entry>& log,int scroll,const std::string& context);

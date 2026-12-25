@@ -3,7 +3,7 @@
 #include <algorithm>
 namespace devops {
 const std::vector<std::string> shortcuts{
-    "help", "version", "net", "diagnostics", "tls", "tls sync", "status", "profiles", "catalog", "github", "actions", "cluster", "providers", "ssh help", "ssh check", "ssh status", "aws help", "az help", "oc help", "clear", "exit"
+    "help", "version", "net", "diagnostics", "tls", "tls sync", "status", "profiles", "catalog", "github", "actions", "cluster", "cloud", "providers", "ssh help", "ssh check", "ssh status", "aws help", "az help", "oc help", "clear", "exit"
 };
 Reply dispatch(std::string_view line) {
     if (line.size() > 200) return {Action::None, {"Command too long."}};
@@ -15,15 +15,16 @@ Reply dispatch(std::string_view line) {
     if (line == "help") return {Action::None, {
         "help       Show available commands", "version    Show app version",
         "net        Show local network state", "diagnostics Open graphical network checks", "tls        Verify HTTPS to example.com", "tls sync   Allow blocking DNS fallback",
-        "status     Show runtime and TLS backend", "profiles   Open local profile manager", "ssh check  Verify a lab server identity", "ssh status Show SSH backend", "catalog    Browse offline cloud command references", "github     Browse GitHub repository metadata", "actions    Browse GitHub Actions runs", "cluster    Browse local Kubernetes/OpenShift snapshots", "providers  List planned service modules", "clear      Clear the terminal",
+        "status     Show runtime and TLS backend", "profiles   Open local profile manager", "ssh check  Verify a lab server identity", "ssh status Show SSH backend", "catalog    Browse offline cloud command references", "github     Browse GitHub repository metadata", "actions    Browse GitHub Actions runs", "cluster    Browse local Kubernetes/OpenShift snapshots", "cloud      Open offline AWS/Azure inventory", "providers  List service modules", "clear      Clear the terminal",
         "exit       Close DevOpsNX2", "Use <provider> help for module details."}};
-    if (line == "version") return {Action::None, {"DevOpsNX2 0.2.4 | workspace preview"}};
+    if (line == "version") return {Action::None, {"DevOpsNX2 0.2.5 | workspace preview"}};
     if (line == "clear") return {Action::Clear, {}};
     if (line == "exit") return {Action::Exit, {}};
     if (line == "diagnostics") return {Action::Diagnostics, {}};
     if (line == "net") return {Action::Network, {}};
     if (line == "ssh check") return {Action::SSHCheck,{}};
     if (line == "ssh status") return {Action::SSHStatus,{}};
+    if (line == "cloud") return {Action::Cloud,{}};
     if (line == "cluster") return {Action::Cluster,{}};
     if (line == "actions") return {Action::Actions,{}};
     if (line == "github") return {Action::GitHub,{}};

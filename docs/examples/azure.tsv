@@ -1,0 +1,3 @@
+DEVOPSNX2_CLOUD_V1	Azure	Demo Azure
+VM	demo-api	westeurope	Running
+AKS	demo-cluster	westeurope	Available

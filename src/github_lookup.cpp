@@ -228,7 +228,7 @@ void GitHubLookup::start(const std::string& target,const char* ca,GitHubView vie
     CURLcode rc=CURLE_OK;
     auto opt=[&](CURLoption k,auto v){if(rc==CURLE_OK)rc=curl_easy_setopt(easy_,k,v);};
     opt(CURLOPT_URL,url.c_str());opt(CURLOPT_HTTPGET,1L);
-    opt(CURLOPT_USERAGENT,"DevOpsNX2/0.2.4");opt(CURLOPT_HTTPHEADER,headers_);
+    opt(CURLOPT_USERAGENT,"DevOpsNX2/0.2.5");opt(CURLOPT_HTTPHEADER,headers_);
     if(bearer){opt(CURLOPT_HTTPAUTH,long(CURLAUTH_BEARER));opt(CURLOPT_XOAUTH2_BEARER,bearer);}
     opt(CURLOPT_VERBOSE,0L);
     opt(CURLOPT_SSL_VERIFYPEER,1L);opt(CURLOPT_SSL_VERIFYHOST,2L);opt(CURLOPT_SSLVERSION,CURL_SSLVERSION_TLSv1_2);

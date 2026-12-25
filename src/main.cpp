@@ -126,7 +126,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.2.4",green);
+    add("DevOpsNX2 0.2.5",green);
     add("Native Switch 2 DevOps workspace");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -185,6 +185,19 @@ int main() {
     std::string notice,active;
     profiles.load(profile_path,notice);
     if(!notice.empty()) add(notice,muted);
+    bool cloud_screen=false;
+    CloudBrowser cloud;
+    std::string cloud_notice;
+    auto cloud_profile=[&]()->const Profile*{
+        for(const auto& p:profiles.items())if(p.name==active&&(p.service=="AWS"||p.service=="Azure"))return &p;
+        return nullptr;
+    };
+    auto open_cloud=[&](){
+        if(probe.active()){add("Cancel or finish HTTPS before opening cloud inventory.",muted);return;}
+        return_home=dashboard_screen;dashboard_screen=false;cloud_screen=true;
+        const auto* p=cloud_profile();cloud.replace(demo_cloud(p&&p->service=="Azure"?CloudProvider::Azure:CloudProvider::AWS));
+        cloud_notice="Fictional demo / no network";
+    };
     bool profile_screen=false,editing=false,deleting=false,catalog_screen=false,environment_screen=false,environment_delete=false;
     size_t environment_selected=0;
     size_t catalog_group=0,catalog_selected=0;
@@ -241,6 +254,7 @@ int main() {
         if(reply.action==devops::Action::GitHub) open_github();
         if(reply.action==devops::Action::Actions) open_github(GitHubView::Actions);
         if(reply.action==devops::Action::Cluster) open_cluster();
+        if(reply.action==devops::Action::Cloud) open_cloud();
         if(reply.action==devops::Action::SSHCheck) open_ssh();
         if(reply.action==devops::Action::SSHStatus) reply.lines=ssh_runtime();
         if(reply.action==devops::Action::Network) reply.lines=network?devops::network_status():devops::Lines{"Socket initialization failed."};
@@ -290,6 +304,7 @@ int main() {
         else if(tool==4) open_ssh();
         else if(tool==5) open_github();
         else if(tool==6) open_cluster();
+        else if(tool==7) open_cloud();
     };
     while(running && appletMainLoop()) {
         int touch_nav=-1,touch_card=-1,touch_filter=-1,touch_row=-1;
@@ -307,12 +322,13 @@ int main() {
         padUpdate(&pad); auto buttons=padGetButtonsDown(&pad);
         if(buttons&HidNpadButton_Plus) break;
         if(!running) break;
-        const int current=dashboard_screen?0:diagnostics_screen?1:profile_screen?3:catalog_screen?4:ssh_screen?5:github_screen?6:cluster_screen?7:2;
+        const int current=dashboard_screen?0:diagnostics_screen?1:profile_screen?3:catalog_screen?4:ssh_screen?5:github_screen?6:cluster_screen?7:cloud_screen?8:2;
         if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !environment_screen && !probe.active() && !ssh.active() && !github.active() && !job_lookup.active() && !cluster_review.active() && !cluster_login.busy()) {
             if(ssh_screen) { ssh_ip.clear(); ssh_pin.clear(); ssh_result.clear(); ssh.clear_result(); }
             if(github_screen){github.clear();repo_target.clear();jobs_screen=false;job_lookup.clear();github_session.clear();auth_notice.clear();}
             if(cluster_screen){cluster.replace({});cluster_notice.clear();cluster_review.clear();cluster_login.clear();login_screen=false;live_screen=false;detail_screen=false;review_screen=false;}
-            profile_screen=catalog_screen=ssh_screen=diagnostics_screen=palette_screen=github_screen=cluster_screen=false;
+            if(cloud_screen){cloud.replace({});cloud_notice.clear();}
+            profile_screen=catalog_screen=ssh_screen=diagnostics_screen=palette_screen=github_screen=cluster_screen=cloud_screen=false;
             if(touch_nav==0) dashboard_screen=true;
             else open_tool(touch_nav-1);
             buttons=0; // A simultaneous controller input must not act in the new screen.
@@ -327,6 +343,29 @@ int main() {
             else if(buttons&HidNpadButton_Y) open_cluster();
             if(dashboard_screen) { draw_base(); present(); }
             SDL_Delay(16); continue;
+        }
+        if(cloud_screen){
+            if(buttons&HidNpadButton_B){
+                cloud.replace({});cloud_notice.clear();cloud_screen=false;dashboard_screen=return_home;draw_base();
+            }else{
+                auto p=cloud.snapshot().provider;
+                if(buttons&(HidNpadButton_Left|HidNpadButton_Right)){
+                    cloud.replace(demo_cloud(p==CloudProvider::AWS?CloudProvider::Azure:CloudProvider::AWS));cloud_notice="Fictional demo / no network";
+                }else if(buttons&HidNpadButton_Y){
+                    cloud.replace(demo_cloud(p));cloud_notice="Fictional demo / no network";
+                }else if(buttons&HidNpadButton_X){
+                    const auto* profile=cloud_profile();
+                    CloudSnapshot next;
+                    if(!profile||profile->service!=cloud_provider_name(p))cloud_notice="Activate a matching AWS/Azure profile first.";
+                    else if(load_cloud_inventory(p==CloudProvider::AWS?"sdmc:/switch/DevOpsNX2/aws.tsv":"sdmc:/switch/DevOpsNX2/azure.tsv",p,profile->name,next,cloud_notice))cloud.replace(std::move(next));
+                }else if(buttons&HidNpadButton_L)cloud.move_kind(-1);
+                else if(buttons&HidNpadButton_R)cloud.move_kind(1);
+                else if(buttons&HidNpadButton_Up)cloud.move(-1);
+                else if(buttons&HidNpadButton_Down)cloud.move(1);
+                const auto* profile=cloud_profile();
+                draw_cloud(canvas,cloud,profile?profile->name:"",profile?profiles.environment_name(profile->environment):"",cloud_notice);
+            }
+            present();SDL_Delay(16);continue;
         }
         if(cluster_screen){
             if(review_screen){

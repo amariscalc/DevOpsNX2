@@ -44,7 +44,7 @@ void badge(Canvas& c,int x,int y,const std::string& text,unsigned fg=green,unsig
 void section(Canvas& c,const std::string& title,const std::string& sub) {
     c.text(268,98,title,ink,Font::Heading,960);c.text(269,142,sub,muted,Font::Small,960);
 }
-enum class Screen {Overview,Diagnostics,Terminal,Profiles,Catalog,SSH,GitHub,Cluster};
+enum class Screen {Overview,Diagnostics,Terminal,Profiles,Catalog,SSH,GitHub,Cluster,Cloud};
 // Small native geometric pictograms, not borrowed artwork.
 void stroke(Canvas& c,int x,int y,int x2,int y2,unsigned color,int width=2){
     int dx=std::abs(x2-x),sx=x<x2?1:-1,dy=-std::abs(y2-y),sy=y<y2?1:-1,e=dx+dy;
@@ -61,6 +61,7 @@ void mark(Canvas& c,int x,int y,int type,unsigned color,int scale=1){
         case 4: l(1,1,1,17);l(1,1,15,1);l(15,1,15,17);l(1,17,15,17);l(5,6,11,6);l(5,10,11,10);break;
         case 5: l(9,0,17,4);l(17,4,17,10);l(17,10,9,18);l(9,18,1,10);l(1,10,1,4);l(1,4,9,0);l(5,9,8,12);l(8,12,13,6);break;
         case 6: l(3,3,3,15);l(3,10,15,3);r(0,0,6,6);r(0,12,6,6);r(12,0,6,6);break;
+        case 8: l(2,13,16,13);l(2,13,0,9);l(0,9,3,5);l(3,5,7,5);l(7,5,9,1);l(9,1,13,1);l(13,1,16,5);l(16,5,19,8);l(19,8,16,13);break;
         case 7: l(9,3,2,13);l(9,3,16,13);l(2,13,16,13);r(6,0,6,6);r(0,11,6,6);r(13,11,6,6);break;
     }
 }
@@ -77,26 +78,26 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
     c.text(887,32,"@amariscalc",cyan,Font::Body,155);
-    badge(c,1058,25,"v0.2.4",ink,raised);
+    badge(c,1058,25,"v0.2.5",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
-    const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters"};
-    const char* shortkeys[]={"B","","","-","ZL","ZR","",""};
-    for(int i=0;i<8;++i){
+    const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters","Cloud"};
+    const char* shortkeys[]={"B","","","-","ZL","ZR","","",""};
+    for(int i=0;i<9;++i){
         int y=110+i*42; bool sel=int(active)==i;
         if(sel){c.round_rect(30,y,206,38,12,raised);c.round_rect(30,y+5,4,28,2,cyan);}
         mark(c,45,y+10,i,sel?cyan:subdued);
         c.text(78,y+6,names[i],sel?ink:muted,Font::Body,(!sel&&show_shortcuts&&active==Screen::Terminal&&shortkeys[i][0])?115:148);
         if(!sel && show_shortcuts && active==Screen::Terminal && shortkeys[i][0]) {int w=c.measure(shortkeys[i],Font::Small)+14;c.round_rect(226-w,y+8,w,26,7,card);c.text(233-w,y+10,shortkeys[i],muted,Font::Small,w-9);}
     }
-    c.rect(38,453,190,1,line);
-    c.text(40,466,"CAPABILITIES",subdued,Font::Small,190);
+    c.rect(38,495,190,1,line);
+    c.text(40,507,"CAPABILITIES",subdued,Font::Small,190);
     const std::pair<const char*,unsigned> svc[]={{"SSH identity check",cyan},{"GitHub / CI runs",cyan},{"Cluster explorer",cyan}};
     for(int i=0;i<3;++i) {
-        int y=493+30*i;c.round_rect(40,y+8,9,9,4,svc[i].second);
+        int y=530+24*i;c.round_rect(40,y+8,9,9,4,svc[i].second);
         c.text(59,y,svc[i].first,muted,Font::Small,165);
     }
-    c.text(40,588,"Session-only credentials",subdued,Font::Small,195);
+    c.text(40,608,"Session-only credentials",subdued,Font::Small,195);
     c.rect(0,646,W,74,surface);c.rect(0,646,W,1,line);
 }
 void hints(Canvas& c,std::initializer_list<std::pair<std::string,std::string>> controls,int y=667) {
@@ -127,12 +128,12 @@ void paragraph(Canvas& c,int x,int y,int w,const std::string& s,unsigned color=m
 }
 }
 int nav_at(int x,int y) {
-    if(x<30 || x>=236 || y<110 || y>=446) return -1;
+    if(x<30 || x>=236 || y<110 || y>=488) return -1;
     const int row=(y-110)/42;
     return (y-110)%42<38 ? row : -1;
 }
 int dashboard_at(int x,int y) {
-    if(x>=268 && x<1256 && y>=302 && y<372) return 0;
+    if(y>=302 && y<372){if(x>=268&&x<756)return 0;if(x>=768&&x<1256)return 7;}
     for(int i=0;i<6;++i) {
         const int left=268+(i%3)*332, top=384+(i/3)*122;
         if(x>=left && x<left+324 && y>=top && y<top+110) return i+1;
@@ -140,12 +141,13 @@ int dashboard_at(int x,int y) {
     return -1;
 }
 int dashboard_move(int current,int dx,int dy) {
-    current=std::clamp(current,0,6);
-    if(current==0) return dy>0?1:0;
+    current=std::clamp(current,0,7);
+    if(current==0) return dy>0?1:dx>0?7:0;
+    if(current==7) return dy>0?3:dx<0?0:7;
     int row=(current-1)/3,col=(current-1)%3;
     col=std::clamp(col+dx,0,2);
     row+=dy;
-    if(row<0) return 0;
+    if(row<0) return col==2?7:0;
     return 1+3*std::clamp(row,0,1)+col;
 }
 void Canvas::rect(int x,int y,int w,int h,unsigned color) {
@@ -205,12 +207,17 @@ void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
         c.text(x+16,219,vals[i],color,Font::Strong,294);
         c.text(x+16,251,details[i],muted,Font::Small,294);
     }
-    focus(c,268,302,988,70,selected==0);
+    focus(c,268,302,488,70,selected==0);
     c.round_rect(284,312,51,50,10,dark);
     mark(c,291,323,1,cyan,2);
-    c.text(350,310,"Network diagnostics",ink,Font::Strong,550);
-    c.text(350,340,"Local IPv4, DNS, TCP and verified HTTPS",muted,Font::Small,570);
-    c.text(1037,326,"Open diagnostics",cyan,Font::Small,175);c.text(1224,322,">",cyan,Font::Strong,24);
+    c.text(350,310,"Network diagnostics",ink,Font::Strong,380);
+    c.text(350,340,"IPv4 / DNS / TCP / TLS",muted,Font::Small,375);
+    c.text(726,322,">",cyan,Font::Strong,24);
+    focus(c,768,302,488,70,selected==7);
+    c.round_rect(784,312,51,50,10,dark);mark(c,791,324,8,0xffc477,2);
+    c.text(850,310,"Cloud inventory",ink,Font::Strong,375);
+    c.text(850,340,"AWS / Azure - offline",muted,Font::Small,375);
+    c.text(1224,322,">",cyan,Font::Strong,24);
     struct Tile {const char* title;int icon;const char* desc;std::string status;unsigned accent;};
     const Tile tiles[]={
         {"Terminal",2,"Commands and diagnostics","Open terminal",cyan},
@@ -233,6 +240,53 @@ void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
         c.text(x+294,y+79,">",i+1==selected?cyan:subdued,Font::Strong,20);
     }
     hints(c,{{"D-pad","Navigate"},{ "A","Open"},{"X","GitHub"},{"Y","Clusters"},{ "Touch","Select a section"},{"+","Exit"}});
+}
+void draw_cloud(Canvas& c,const CloudBrowser& b,const std::string& active,const std::string& environment,const std::string& notice){
+    shell(c,Screen::Cloud);
+    const auto& s=b.snapshot();const auto rows=b.rows();const auto kinds=cloud_kinds(s.provider);
+    const unsigned accent=s.provider==CloudProvider::AWS?amber:0x91b9ff;
+    auto state_color=[](const std::string& value){return (value=="Available"||value=="Running")?green:value=="Failed"?red:value=="Pending"||value=="Stopped"?amber:muted;};
+    section(c,"Cloud inventory",s.demo?"Fictional demo / no network":"Local approved inventory / not live");
+    const CloudProvider ps[]={CloudProvider::AWS,CloudProvider::Azure};
+    for(size_t i=0;i<2;++i){
+        const int x=268+500*int(i);const bool on=s.provider==ps[i];
+        focus(c,x,175,488,66,on);
+        mark(c,x+17,191,8,i==0?amber:0x91b9ff,2);
+        c.text(x+66,185,cloud_provider_name(ps[i]),on?ink:muted,Font::Strong,380);
+        c.text(x+66,213,on?"Selected provider":"Left / Right",muted,Font::Small,380);
+    }
+    block(c,268,251,988,64);
+    c.text(282,259,s.demo?"DEMO / NOT ASSOCIATED WITH PROFILE":"INVENTORY PROFILE",accent,Font::Small,690);
+    c.text(282,283,s.demo?(active.empty()?"No cloud profile active":"Active profile: "+active):s.profile,ink,Font::Body,670);
+    c.text(967,283,environment.empty()?"No active category":environment,muted,Font::Small,275);
+    for(size_t k=0;k<kinds.size();++k){
+        int x=268+165*int(k);bool on=k==b.kind_index();focus(c,x,325,158,43,on);
+        c.text(x+(158-c.measure(kinds[k],Font::Small))/2,335,kinds[k],on?cyan:muted,Font::Small,150);
+    }
+    block(c,268,378,630,254);block(c,908,378,348,254);
+    c.text(283,389,"RESOURCES / "+std::to_string(rows.size())+" of "+std::to_string(s.items.size()),muted,Font::Small,570);
+    c.text(923,389,"SELECTED RESOURCE",muted,Font::Small,310);
+    if(rows.empty())paragraph(c,283,430,595,"No rows for this kind in the local file.",muted,3);
+    const size_t selected=b.selected();
+    for(size_t i=(selected/4)*4;i<rows.size()&&i<(selected/4)*4+4;++i){
+        int y=415+int(i-(selected/4)*4)*46;const auto& r=*rows[i];
+        unsigned fg=state_color(r.state);
+        focus(c,280,y,606,42,i==selected);
+        c.round_rect(291,y+10,8,22,4,fg);c.text(308,y+1,r.name,ink,Font::Body,375);
+        c.text(308,y+23,r.kind+" / "+r.location,muted,Font::Small,375);
+        c.text(710,y+10,r.state,fg,Font::Small,160);
+    }
+    if(selected<rows.size()){
+        const auto& r=*rows[selected];
+        c.text(923,420,r.name,ink,Font::Strong,310);
+        c.text(923,456,"Kind: "+r.kind,muted,Font::Small,310);
+        c.text(923,485,"Location: "+r.location,ink,Font::Body,310);
+        c.text(923,515,"Reported: "+r.state,state_color(r.state),Font::Body,310);
+        c.text(923,549,"Offline / not verified",muted,Font::Small,310);
+        c.text(923,584,std::to_string(selected+1)+" / "+std::to_string(rows.size())+" visible rows",muted,Font::Small,310);
+    }else paragraph(c,923,430,310,"No resource selected.",muted,2);
+    c.text(283,605,notice.empty()?"X loads an approved local TSV. Y resets demo.":notice,muted,Font::Small,610);
+    hints(c,{{"Left/Right","Provider"},{"L/R","Kind"},{"Up/Down","Select"},{"X","Load TSV"},{"Y","Demo"},{"B","Back"},{"+","Exit"}});
 }
 void draw_cluster(Canvas& c,const ClusterBrowser& browser,const std::string& notice){
     shell(c,Screen::Cluster);

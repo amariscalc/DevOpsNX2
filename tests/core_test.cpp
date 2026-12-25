@@ -14,6 +14,7 @@ int main() {
     check(dispatch("github").action==Action::GitHub);
     check(dispatch("actions").action==Action::Actions);
     check(dispatch("cluster").action==Action::Cluster);
+    check(dispatch("cloud").action==Action::Cloud);
     check(dispatch("catalog").action==Action::Catalog);
     check(dispatch("profiles").action==Action::Profiles);
     check(dispatch("ssh check").action==Action::SSHCheck);
@@ -32,5 +33,5 @@ int main() {
     check(dispatch("net\n").action==Action::None);
     check(dispatch(std::string(201,'a')).action==Action::None);
     check(dispatch("   ").lines.empty());
-    std::cout<<"27 core checks passed\n";
+    std::cout<<"28 core checks passed\n";
 }
