@@ -7,6 +7,8 @@ int main() {
     check(dispatch("help").lines.size()>=5);
     check(dispatch(" net ").action==Action::Network);
     check(dispatch("tls").action==Action::TLS);
+    check(dispatch("tls sync").action==Action::TLSSync);
+    check(dispatch("status").action==Action::Status);
     check(dispatch("clear").action==Action::Clear);
     check(dispatch("exit").action==Action::Exit);
     check(dispatch("providers").lines.size()==6);
@@ -17,5 +19,5 @@ int main() {
     check(dispatch("net\n").action==Action::None);
     check(dispatch(std::string(201,'a')).action==Action::None);
     check(dispatch("   ").lines.empty());
-    std::cout<<"13 core checks passed\n";
+    std::cout<<"15 core checks passed\n";
 }

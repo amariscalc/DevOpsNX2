@@ -45,7 +45,7 @@ void add(std::string text,unsigned c=ink) {
 void draw(size_t selected,const std::string& status) {
     rect(0,0,W,H,bg);
     label(32,20,"DevOpsNX2",green,2);
-    label(290,35,"v0.0.1 / native diagnostic terminal",muted);
+    label(290,35,"v0.0.2 / native diagnostic terminal",muted);
     label(1000,35,"SWITCH 2",muted);
     rect(25,82,970,565,panel);
     rect(38,95,944,44,0x1d2c40);
@@ -69,7 +69,7 @@ void draw(size_t selected,const std::string& status) {
     }
     label(1028,536,"NO CREDENTIALS",muted);
     label(1028,560,"DIAGNOSTIC MODE",muted);
-    label(32,668,"A Run   X Keyboard   L/R Command   Up/Down Scroll   Y Clear   + Exit",ink);
+    label(32,668,"A Run  X Keyboard  L/R Command  Up/Down Scroll  B Cancel TLS  Y Clear  + Exit",ink);
     SDL_RenderPresent(renderer);
 }
 bool keyboard(std::string& value) {
@@ -106,12 +106,13 @@ int main() {
     if(!renderer) { if(window) SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     SDL_RenderSetLogicalSize(renderer,W,H);
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.0.1",green);
+    add("DevOpsNX2 0.0.2",green);
     add("Native Switch 2 terminal / diagnostic preview");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
     add("Type help or select a command with L/R.");
     size_t selected=0; bool running=true;
+    devops::TlsProbe probe;
     auto run=[&](const std::string& cmd) {
         auto reply=devops::dispatch(cmd);
         // Do not echo arbitrary input; credentials accidentally entered are not retained.
@@ -120,9 +121,15 @@ int main() {
         if(reply.action==devops::Action::Clear) { loglines.clear(); scroll=0; }
         if(reply.action==devops::Action::Exit) running=false;
         if(reply.action==devops::Action::Network) reply.lines=network?devops::network_status():devops::Lines{"Socket initialization failed."};
-        if(reply.action==devops::Action::TLS) {
-            add("Checking public HTTPS endpoint. Please wait...",muted); draw(selected,"CHECKING TLS");
-            reply.lines=curl_ok && romfs?devops::https_check("romfs:/ca-bundle.pem"):devops::Lines{"TLS unavailable (socket, curl or ROMFS initialization failed)."};
+        if(reply.action==devops::Action::Status) {
+            reply.lines={network?"Socket initialization: OK":"Socket initialization: failed",
+                         romfs?"ROMFS: OK":"ROMFS: unavailable"};
+            if(curl_ok) { auto detail=devops::runtime_status(); reply.lines.insert(reply.lines.end(),detail.begin(),detail.end()); }
+            else reply.lines.push_back("curl initialization: failed or unavailable");
+        }
+        if(reply.action==devops::Action::TLS || reply.action==devops::Action::TLSSync) {
+            if(curl_ok && romfs) probe.start("romfs:/ca-bundle.pem",reply.lines,reply.action==devops::Action::TLSSync);
+            else reply.lines={"TLS unavailable (socket, curl or ROMFS initialization failed)."};
         }
         for(const auto& line:reply.lines) add(line);
     };
@@ -134,12 +141,21 @@ int main() {
         if(buttons&HidNpadButton_R) selected=(selected+1)%devops::shortcuts.size();
         if(buttons&HidNpadButton_Up) scroll=std::min(scroll+3,std::max(0,int(loglines.size())-19));
         if(buttons&HidNpadButton_Down) scroll=std::max(0,scroll-3);
+        if(buttons&HidNpadButton_B) {
+            devops::Lines lines; if(probe.cancel(lines)) for(const auto& line:lines) add(line,muted);
+        }
         if(buttons&HidNpadButton_Y) run("clear");
         if(buttons&HidNpadButton_A) run(devops::shortcuts[selected]);
-        if(running && (buttons&HidNpadButton_X)) { std::string command; if(keyboard(command)) run(command); }
-        if(running) draw(selected,network?"SOCKET READY":"OFFLINE");
+        if(running && (buttons&HidNpadButton_X)) {
+            if(probe.active()) add("Cancel or finish HTTPS before opening the keyboard.",muted);
+            else { std::string command; if(keyboard(command)) run(command); }
+        }
+        devops::Lines result;
+        if(running && probe.tick(result)) for(const auto& line:result) add(line);
+        if(running) draw(selected,probe.active()?probe.phase():(network?"SOCKET READY":"OFFLINE"));
         SDL_Delay(16);
     }
+    devops::Lines discarded; probe.cancel(discarded);
     SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit();
     if(curl_ok) curl_global_cleanup();
     if(romfs) romfsExit();

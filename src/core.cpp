@@ -2,7 +2,7 @@
 #include <algorithm>
 namespace devops {
 const std::vector<std::string> shortcuts{
-    "help", "version", "net", "tls", "providers", "ssh help", "aws help", "az help", "oc help", "clear", "exit"
+    "help", "version", "net", "tls", "tls sync", "status", "providers", "ssh help", "aws help", "az help", "oc help", "clear", "exit"
 };
 Reply dispatch(std::string_view line) {
     if (line.size() > 200) return {Action::None, {"Command too long."}};
@@ -13,14 +13,16 @@ Reply dispatch(std::string_view line) {
     line = line.substr(start, line.find_last_not_of(' ') - start + 1);
     if (line == "help") return {Action::None, {
         "help       Show available commands", "version    Show app version",
-        "net        Show local network state", "tls        Verify HTTPS to example.com",
-        "providers  List planned service modules", "clear      Clear the terminal",
+        "net        Show local network state", "tls        Verify HTTPS to example.com", "tls sync   Allow blocking DNS fallback",
+        "status     Show runtime and TLS backend", "providers  List planned service modules", "clear      Clear the terminal",
         "exit       Close DevOpsNX2", "Use <provider> help for module details."}};
-    if (line == "version") return {Action::None, {"DevOpsNX2 0.0.1 | diagnostic preview"}};
+    if (line == "version") return {Action::None, {"DevOpsNX2 0.0.2 | diagnostic preview"}};
     if (line == "clear") return {Action::Clear, {}};
     if (line == "exit") return {Action::Exit, {}};
     if (line == "net") return {Action::Network, {}};
+    if (line == "status") return {Action::Status, {}};
     if (line == "tls") return {Action::TLS, {}};
+    if (line == "tls sync") return {Action::TLSSync, {}};
     if (line == "providers") {
         Lines out{"Modules: PLANNED (no authentication or service requests)"};
         for (auto& p : providers()) out.emplace_back(std::string(p.name) + " - " + p.description);
@@ -29,7 +31,7 @@ Reply dispatch(std::string_view line) {
     for (auto& p : providers()) {
         if (line == std::string(p.name) + " help" || line == p.name)
             return {Action::None, {std::string(p.description) + " [not connected]",
-                std::string("Planned: ") + p.future, "No credentials or sessions are accepted in 0.0.1."}};
+                std::string("Planned: ") + p.future, "No credentials or sessions are accepted in 0.0.2."}};
     }
     return {Action::None, {"Unknown or unavailable command. Type help."}};
 }

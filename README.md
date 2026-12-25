@@ -1,8 +1,15 @@
 # DevOpsNX2
 
-**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.0.1 source preview
+**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.0.2 source preview
 
 DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. This release establishes the UI, local command dispatcher, network diagnostics and future cloud-provider boundaries. It is not a port of the official CLIs, a general shell, or an SSH client yet.
+
+## New in 0.0.2
+
+- Frame-driven curl multi HTTPS diagnostics, cancellable with B while the resolver is asynchronous.
+- Live diagnostic phase in the terminal header and numeric curl error codes.
+- `status` displays socket and ROMFS readiness, TLS backend, and asynchronous DNS capability.
+- Explicit `tls sync` fallback for curl builds without asynchronous DNS; the UI may temporarily block during DNS.
 
 ## What works in the source preview
 
@@ -20,7 +27,7 @@ Linux or WSL2, Docker, and a working local `ounce-devkit` image are required. Th
 ```bash
 git clone https://github.com/amariscalc/DevOpsNX2.git
 cd DevOpsNX2
-bash switch2.sh 2>&1 | tee build-001.log
+bash switch2.sh 2>&1 | tee build-002.log
 ```
 
 To use a different local image: `IMAGE=my-image:tag bash switch2.sh`.
@@ -35,6 +42,7 @@ Copy `dist/switch/DevOpsNX2/DevOpsNX2.nro` to `sdmc:/switch/DevOpsNX2/DevOpsNX2.
 | A | Run selected command |
 | X | Open system software keyboard and submit a command |
 | D-pad Up / Down | Scroll output |
+| B | Cancel an active HTTPS check |
 | Y | Clear terminal |
 | + | Exit normally |
 
@@ -45,13 +53,15 @@ Copy `dist/switch/DevOpsNX2/DevOpsNX2.nro` to `sdmc:/switch/DevOpsNX2/DevOpsNX2.
 | `help` | Display supported commands |
 | `version` | Display version |
 | `net` | Display local IPv4 or an unavailable message |
-| `tls` | Check DNS/TCP/verified HTTPS to the fixed public endpoint |
+| `tls` | Check DNS/TCP/verified HTTPS to the fixed public endpoint with async DNS |
+| `tls sync` | Allow blocking DNS fallback explicitly |
+| `status` | Display runtime and TLS backend capabilities |
 | `providers` | List planned service modules |
 | `ssh help`, `aws help`, `az help`, `oc help`, `kubectl help` | Display module status and roadmap |
 | `clear` | Clear the in-memory output |
 | `exit` | Exit the app |
 
-A diagnostic TLS request runs synchronously; the display shows its busy state and returns after the request finishes. Some resolver backends may not honor the configured timeout during DNS. The app deliberately refuses unknown commands and does not accept connection profiles, tokens, private keys or passwords. Never enter corporate secrets into this preview.
+TLS requests are driven by curl multi from the render loop. The default `tls` command requires curl asynchronous DNS support. The explicit `tls sync` command allows a synchronous resolver and may block the UI until resolution returns; cancellation and timeout cannot be guaranteed during that blocking resolver call. The keyboard is disabled during an active check. The app deliberately refuses unknown commands and does not accept connection profiles, tokens, private keys or passwords. Never enter corporate secrets into this preview.
 
 ## Architecture
 
@@ -64,7 +74,7 @@ A diagnostic TLS request runs synchronously; the display shows its busy state an
 ## Roadmap
 
 1. Validate rendering, keyboard, TLS trust and normal exit on physical Switch 2.
-2. Add a non-blocking network layer and explicit connection profiles.
+2. Validate asynchronous curl support on hardware and design explicit profiles.
 3. Evaluate SSH transport with verified host keys and authorized sessions.
 4. Evaluate authenticated read-only OpenShift/Kubernetes, AWS and Azure integrations using official APIs and temporary credentials.
 
@@ -76,7 +86,7 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 13 host-side dispatcher checks pass. The host compiler also syntax-checked the portable curl diagnostics. The Switch 2 cross-build and hardware behavior are **not verified** here: this environment does not have Docker or ounce-devkit. In particular, verify SDL2 rendering, applet availability, TLS trust, and return to HBMenu on the console. The preview has no custom HBMenu icon.
+The 15 host-side dispatcher checks and diagnostic lifecycle tests pass, including missing/empty CA, start, duplicate start, cancel and repeat with no network requests. The Switch 2 cross-build and hardware behavior are **not verified** here: this environment does not have Docker or ounce-devkit. In particular, verify SDL2 rendering, applet availability, TLS trust, and return to HBMenu on the console. The preview has no custom HBMenu icon.
 
 ## Credits
 
