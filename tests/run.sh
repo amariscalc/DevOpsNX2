@@ -14,3 +14,11 @@ else
 fi
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/profiles.cpp tests/profiles_test.cpp -o "$tmp/profiles"
 "$tmp/profiles" "$tmp/profiles.tsv"
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/ssh_probe.cpp tests/ssh_test.cpp -o "$tmp/ssh-disabled"
+"$tmp/ssh-disabled"
+if pkg-config --exists libssh2; then
+  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -DDEVOPS_HAVE_SSH2 -I src $(pkg-config --cflags libssh2) src/ssh_probe.cpp tests/ssh_test.cpp $(pkg-config --libs libssh2) -o "$tmp/ssh-enabled"
+  "$tmp/ssh-enabled"
+else
+  echo "Skipping SSH-enabled tests: libssh2 development files missing"
+fi

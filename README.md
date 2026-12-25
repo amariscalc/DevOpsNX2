@@ -1,8 +1,8 @@
 # DevOpsNX2
 
-**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.0.3 source preview
+**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.0.4 source preview
 
-DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. This release establishes the UI, local command dispatcher, network diagnostics and future cloud-provider boundaries. It is not a port of the official CLIs, a general shell, or an SSH client yet.
+DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. This release establishes the UI, local command dispatcher, network diagnostics and future cloud-provider boundaries. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
 ## Screenshots
 
@@ -14,7 +14,19 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 
 <img src="docs/screenshots/profile-editor.png" width="900" alt="Editing a local profile name, service and environment">
 
-## New in 0.0.3
+<img src="docs/screenshots/ssh-check.png" width="900" alt="SSH lab identity check with fictional IPv4 and SHA256 fingerprint">
+
+## New in 0.0.4
+
+- Optional native libssh2 transport from the official [devkitPro switch-libssh2 portlib](https://github.com/devkitPro/pacman-packages/blob/master/switch/libssh2/PKGBUILD).
+- Manual SSH identity test for one explicitly authorized RFC1918 IPv4 lab server on port 22, without DNS, credentials or command execution.
+- Nonblocking socket and handshake, eight-second deadline, cancellation, and strict comparison against a separately obtained OpenSSH-style SHA256 host-key fingerprint.
+- Modern key exchange and host-key algorithm preferences, no fallback to legacy algorithms. An incompatible backend/server fails closed.
+- New SSH screen, runtime status, and offline fingerprint validation tests.
+
+This is an experimental **identity check**, not an authenticated SSH session. No login, shell, file transfer or arbitrary command execution is implemented.
+
+## Changes in 0.0.3
 
 - Graphical profile manager accessible by Minus or the `profiles` command.
 - Create, edit, select and delete up to 16 local profiles.
@@ -37,7 +49,7 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 - Socket initialization and local IPv4 diagnostic.
 - An explicit HTTPS HEAD check against `https://example.com/`, with certificate and hostname validation, TLS 1.2 minimum, no redirects, no authentication, and configured connection/transfer timeouts.
 - DNS, TCP and TLS elapsed timings when reported by curl; HTTP status and actionable transport errors.
-- Separate provider registry for SSH, AWS, Azure, OpenShift and Kubernetes. All are labelled **planned**; no cloud requests are made.
+- Separate provider registry for SSH, AWS, Azure, OpenShift and Kubernetes. Cloud modules are labelled **planned**; no cloud requests are made. SSH offers only the separate lab identity check.
 - No command history or credentials written to storage; arbitrary command input is not echoed.
 
 ## Build for Nintendo Switch 2
@@ -47,8 +59,10 @@ Linux or WSL2, Docker, and a working local `ounce-devkit` image are required. Th
 ```bash
 git clone https://github.com/amariscalc/DevOpsNX2.git
 cd DevOpsNX2
-bash switch2.sh 2>&1 | tee build-003.log
+bash switch2.sh 2>&1 | tee build-004.log
 ```
+
+The script installs `switch-libssh2` when needed. If the optional portlib is incompatible with your SDK, build without SSH using `ENABLE_SSH=0 bash switch2.sh`. Other features remain available.
 
 To use a different local image: `IMAGE=my-image:tag bash switch2.sh`.
 
@@ -79,11 +93,24 @@ Copy `dist/switch/DevOpsNX2/DevOpsNX2.nro` to `sdmc:/switch/DevOpsNX2/DevOpsNX2.
 | `status` | Display runtime and TLS backend capabilities |
 | `providers` | List planned service modules |
 | `profiles` | Open graphical local profile manager |
+| `ssh check` | Open manual SSH lab identity check |
+| `ssh status` | Show libssh2 build/runtime status |
 | `ssh help`, `aws help`, `az help`, `oc help`, `kubectl help` | Display module status and roadmap |
 | `clear` | Clear the in-memory output |
 | `exit` | Exit the app |
 
 TLS requests are driven by curl multi from the render loop. The default `tls` command requires curl asynchronous DNS support. The explicit `tls sync` command allows a synchronous resolver and may block the UI until resolution returns; cancellation and timeout cannot be guaranteed during that blocking resolver call. The keyboard is disabled during an active check. The app deliberately refuses unknown commands and does not accept tokens, private keys or passwords. Never enter corporate secrets into this preview.
+
+## SSH lab identity check
+
+For an authorized lab server only, obtain its actual host-key SHA256 fingerprint from a trusted administrator or server console before opening the app. Do not copy an unknown fingerprint from the network and accept it automatically. The key algorithm must match the negotiated host key.
+
+1. Select `ssh status` to check the library is included.
+2. Select `ssh check` and enter a private LAN IPv4 address and the independently trusted fingerprint.
+3. Move to Verify identity and press A. B cancels or returns to the terminal.
+4. The app closes the transport after the check. A mismatch or missing hash fails closed. It never prompts for a password, sends a key or opens a remote session.
+
+Only RFC1918 IPv4 addresses and port 22 are supported in this preview; no port ranges, scanning, discovered trust, stored endpoints, stored pins or remote commands. The inputs remain in memory until leaving the screen. Connection and interoperability testing on an authorized lab server and on hardware is still pending.
 
 ## Local profiles
 
@@ -107,6 +134,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv`. It stores only the na
 - `src/core.cpp`: exact-match command dispatcher, independent of platform and networking.
 - `src/providers.cpp`: provider descriptions and extension points.
 - `src/diagnostics.cpp`: local network and fixed HTTPS checks.
+- `src/ssh_probe.cpp`: manual SSH handshake and strict host-key verification.
 - `src/profiles.cpp`: local validated profile storage.
 - `src/ui.cpp`: shared 1280 × 720 framebuffer drawing.
 - `src/font.hpp`: embedded ASCII bitmap font; see `FONT-LICENSE.txt`.
@@ -115,7 +143,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv`. It stores only the na
 
 1. Validate rendering, keyboard, TLS trust and normal exit on physical Switch 2.
 2. Validate asynchronous curl support and local profile persistence on hardware.
-3. Evaluate SSH transport with verified host keys and authorized sessions.
+3. Validate the SSH identity check on hardware before designing an authenticated SSH session.
 4. Evaluate authenticated read-only OpenShift/Kubernetes, AWS and Azure integrations using official APIs and temporary credentials.
 
 Future integrations must validate TLS, verify identities, follow least-privilege policies and avoid persistent plaintext credentials. Use only systems for which you have permission.
@@ -126,10 +154,10 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 16 host-side dispatcher checks, diagnostic lifecycle tests and profile validation/persistence checks pass. No tests send network requests. Recreate the three README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). The Switch 2 cross-build and hardware behavior are **not verified** here: this environment does not have Docker or ounce-devkit. In particular, verify SDL2 texture rendering, applet availability, TLS trust, profile persistence on microSD, and return to HBMenu on the console. The preview has no custom HBMenu icon.
+The 18 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. No tests send network requests; the actual handshake is unverified. Recreate the four README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). The Switch 2 cross-build and hardware behavior are **not verified** here: this environment does not have Docker or ounce-devkit. In particular, verify SDL2 texture rendering, applet availability, TLS trust, profile persistence on microSD, libssh2 link compatibility and lab handshake, and return to HBMenu on the console. The preview has no custom HBMenu icon.
 
 ## Credits
 
 Created by [Alberto Antonio Mariscal Casado](https://github.com/amariscalc). Independent community project; not affiliated with Nintendo, AWS, Microsoft or Red Hat.
 
-Development references: [libounce](https://github.com/ouncebrew/libounce), [ounce-devkit](https://github.com/ouncebrew/ounce-devkit), [HomeNX2](https://github.com/amariscalc/HomeNX2), SDL2, libcurl, Mbed TLS and DejaVu Sans Mono. The raster font license is included separately.
+Development references: [libounce](https://github.com/ouncebrew/libounce), [ounce-devkit](https://github.com/ouncebrew/ounce-devkit), [HomeNX2](https://github.com/amariscalc/HomeNX2), SDL2, libcurl, libssh2, Mbed TLS and DejaVu Sans Mono. The raster font license is included separately.

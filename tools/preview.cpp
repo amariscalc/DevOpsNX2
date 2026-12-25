@@ -15,7 +15,7 @@ int main(int argc,char** argv) {
     profiles.upsert(0,{"Demo cloud","AWS","Lab"},error);
     profiles.upsert(1,{"Demo cluster","OpenShift","Development"},error);
     profiles.upsert(2,{"Demo terminal","SSH","Test"},error);
-    std::deque<Entry> log{{"DevOpsNX2 0.0.3",green},{"Native Switch 2 terminal / diagnostic preview",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.0.4",green},{"Native Switch 2 terminal / diagnostic preview",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;
@@ -23,4 +23,7 @@ int main(int argc,char** argv) {
     if(!save(c,base+"/profiles.ppm")) return 1;
     draw_profiles(c,profiles,1,"Demo cloud","",true,{"Demo cluster","OpenShift","Development"},2,false);
     if(!save(c,base+"/profile-editor.ppm")) return 1;
+    draw_ssh(c,"192.168.10.20","SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",2,"PREVIEW",
+        {"Fictional example. Obtain the actual fingerprint independently.","No connection made in this desktop render."},true);
+    if(!save(c,base+"/ssh-check.ppm")) return 1;
 }

@@ -20,7 +20,7 @@ void Canvas::label(int x,int y,const std::string& str,unsigned c,int zoom,int ma
 }
 static void header(Canvas& c,const std::string& section) {
     c.rect(0,0,W,H,bg); c.label(32,20,"DevOpsNX2",green,2);
-    c.label(290,35,"v0.0.3 / "+section,muted); c.label(1000,35,"SWITCH 2",muted);
+    c.label(290,35,"v0.0.4 / "+section,muted); c.label(1000,35,"SWITCH 2",muted);
 }
 void draw_terminal(Canvas& c,size_t selected,const std::string& status,const std::deque<Entry>& log,int scroll,const std::string& context) {
     header(c,"native diagnostic terminal");
@@ -34,11 +34,30 @@ void draw_terminal(Canvas& c,size_t selected,const std::string& status,const std
     int y=146;
     for(const auto& item:std::vector<std::pair<std::string,unsigned>>{{"SSH",green},{"AWS",0xffad52},{"AZURE",0x6ab4ff},{"OPENSHIFT",0xff7882}}) {
         c.rect(1022,y,219,83,0x1d2c40); c.rect(1022,y,4,83,item.second);
-        c.label(1036,y+12,item.first,item.second); c.label(1036,y+40,"PLANNED",muted); y+=94;
+        c.label(1036,y+12,item.first,item.second); c.label(1036,y+40,item.first=="SSH"?"LAB CHECK":"PLANNED",muted); y+=94;
     }
     c.label(1028,536,"NO CREDENTIALS",muted); c.label(1028,560,"DIAGNOSTIC MODE",muted);
     c.label(32,649,"A Run   X Keyboard   L/R Command   Up/Down Scroll   B Cancel TLS",ink);
     c.label(32,675,"- Profiles   Y Clear   + Exit",ink);
+}
+void draw_ssh(Canvas& c,const std::string& ip,const std::string& pin,int field,const std::string& phase,const std::vector<std::string>& result,bool available) {
+    header(c,"SSH / lab server identity");
+    c.rect(25,82,1230,565,panel);
+    c.label(48,103,"VERIFY SSH SERVER IDENTITY",ink);
+    c.label(820,103,available?"LIBSSH2 AVAILABLE":"LIBSSH2 UNAVAILABLE",available?green:muted);
+    c.rect(48,145,1184,77,field==0?0x28455a:0x1d2c40);
+    c.label(66,155,"AUTHORIZED PRIVATE LAN IPV4  /  PORT 22",muted);
+    c.label(66,182,ip.empty()?"Enter IPv4 address":ip,ink);
+    c.rect(48,238,1184,77,field==1?0x28455a:0x1d2c40);
+    c.label(66,248,"TRUSTED SHA256 HOST-KEY FINGERPRINT",muted);
+    c.label(66,275,pin.empty()?"Enter fingerprint from your server administrator":pin,ink,1,112);
+    c.rect(48,331,1184,59,field==2?0x28455a:0x1d2c40);
+    c.label(66,350,"VERIFY IDENTITY ONLY",green); c.label(800,350,phase,green,1,40);
+    c.label(48,408,"Use an authorized lab server. Obtain its fingerprint through a trusted channel.",muted,1,116);
+    c.label(48,432,"No password, private key, shell, or command execution. Nothing is saved.",muted,1,116);
+    int y=478;
+    for(const auto& line:result) { if(y>604)break; c.label(48,y,line,ink,1,116);y+=24; }
+    c.label(32,663,"Up/Down Field   A Edit / Verify   B Cancel / Back   + Exit",ink);
 }
 void draw_profiles(Canvas& c,const ProfileStore& store,size_t selection,const std::string& active,const std::string& notice,bool editing,const Profile& draft,int field,bool deleting) {
     header(c,"connection profiles");
