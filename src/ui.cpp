@@ -53,7 +53,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.2.0",ink,raised);
+    badge(c,1058,25,"v0.2.1",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters"};
@@ -312,6 +312,27 @@ void draw_cluster_login(Canvas& c,const std::string& endpoint,const LoginView& v
     else if(v.phase==LoginPhase::DeviceWaiting)hints(c,{{"A","Check sign-in"},{"B","Cancel"},{"+","Exit"}});
     else hints(c,{{"L/R","Method"},{"A",v.phase==LoginPhase::Ready?"Continue":"Sign in"},{"X","Remove token"},{"ZL","Token type"},{"B","Back"},{"+","Exit"}});
 }
+void draw_cluster_live(Canvas& c,const std::string& endpoint,const LiveQuery& q,const LiveState& s,size_t selected){
+    shell(c,Screen::Cluster);
+    section(c,"Live resource browser","Authenticated metadata / explicit read-only requests");
+    field(c,268,182,988,"CLUSTER API",endpoint,false,Font::Mono);
+    field(c,268,263,488,q.projects?"DIRECTORY":"NAMESPACE (X)",q.projects?(q.openshift?"OpenShift projects":"Kubernetes namespaces"):q.space,false);
+    field(c,768,263,488,"RESOURCE TYPE",q.projects?"Project / namespace":access_resource(q.kind),false);
+    block(c,268,345,988,287);
+    c.text(285,358,s.phase==LivePhase::Ready?"NAMES / PAGE "+std::to_string(s.number):"REQUEST STATUS",muted,Font::Small,600);
+    if(s.http)c.text(1050,358,"HTTP "+std::to_string(s.http),muted,Font::Small,180);
+    if(s.phase==LivePhase::Ready){
+        if(s.page.names.empty())c.text(285,398,"No names in this page.",muted,Font::Body,900);
+        for(size_t i=(selected/5)*5;i<s.page.names.size()&&i<(selected/5)*5+5;++i){
+            int y=385+int(i-(selected/5)*5)*40;focus(c,281,y,962,37,i==selected);
+            c.text(294,y+7,s.page.names[i],ink,Font::Body,930);
+        }
+        c.text(285,599,std::to_string(s.page.names.size())+" names / "+(s.page.continuation.empty()?"Last page":"Y: Next page"),muted,Font::Small,930);
+    }else paragraph(c,285,399,930,live_message(s.phase),s.phase==LivePhase::Forbidden?amber:muted,3);
+    if(s.phase==LivePhase::Loading)hints(c,{{"B","Cancel"},{"+","Exit"}});
+    else if(q.projects)hints(c,{{"A","List"},{"Up/Down","Select"},{"Right","Open project"},{"Y","Next page"},{"Left","Resources"},{"B","Back"},{"+","Exit"}});
+    else hints(c,{{"A","List"},{"X","Namespace"},{"L/R","Resource"},{"Y","Next page"},{"Left","Projects"},{"B","Back"},{"+","Exit"}});
+}
 void draw_cluster_access(Canvas& c,const std::string& endpoint,const AccessQuery& q,bool token,const ClusterAccessState& state){
     shell(c,Screen::Cluster);
     section(c,"Cluster permissions","Live self-review / selected profile / no resource changes");
@@ -328,7 +349,7 @@ void draw_cluster_access(Canvas& c,const std::string& endpoint,const AccessQuery
     paragraph(c,285,544,940,"Only this selected namespace, kind and verb. A review is not an operation or a resource listing.",muted,2);
     if(endpoint.empty())c.text(285,600,"Choose a saved profile in Connections, then reopen Clusters.",amber,Font::Small,920);
     if(state.decision==AccessDecision::Checking)hints(c,{{"B","Cancel"},{"+","Exit"}});
-    else hints(c,{{"X","Namespace"},{"Y","Sign in"},{"L/R","Resource"},{"ZL/ZR","Verb"},{"A","Check"},{"B","Back"},{"+","Exit"}});
+    else hints(c,{{"X","Namespace"},{"Y","Sign in"},{"L/R","Resource"},{"ZL/ZR","Verb"},{"A","Check"},{"Right","Live"},{"B","Back"},{"+","Exit"}});
 }
 void draw_github(Canvas& c,const std::string& target,const GitHubState& state,const std::string& access) {
     shell(c,Screen::GitHub);

@@ -70,6 +70,16 @@ int main(int argc,char** argv) {
     login.verification_uri="https://identity.example.invalid/device";login.user_code="DEMO-CODE";login.message="Illustrative device code. Complete sign-in on your phone.";
     draw_cluster_login(c,"https://cluster.example.invalid:6443",login,false,true);
     if(!save(c,base+"/cluster-login-sso.ppm"))return 1;
+    LiveQuery lq{"demo-dev",ResourceKind::Pods,false,true};LiveState ls;
+    ls.phase=LivePhase::Ready;ls.http=200;ls.number=1;ls.page.names={"demo-api-6c77","demo-worker-5fdf","demo-web-748f"};ls.page.continuation="fictional";
+    draw_cluster_live(c,"https://cluster.example.invalid:6443",lq,ls,0);
+    if(!save(c,base+"/cluster-live-resources.ppm"))return 1;
+    lq.projects=true;ls.page.names={"demo-dev","demo-pre","demo-prod"};ls.page.continuation.clear();
+    draw_cluster_live(c,"https://cluster.example.invalid:6443",lq,ls,0);
+    if(!save(c,base+"/cluster-live-projects.ppm"))return 1;
+    lq.projects=false;ls={};ls.phase=LivePhase::Forbidden;ls.http=403;
+    draw_cluster_live(c,"https://cluster.example.invalid:6443",lq,ls,0);
+    if(!save(c,base+"/cluster-live-denied.ppm"))return 1;
     GitHubState gh;
     draw_github(c,"demo-owner/demo-repo",gh);
     if(!save(c,base+"/github.ppm"))return 1;
@@ -129,7 +139,7 @@ int main(int argc,char** argv) {
     diag=DiagnosticSnapshot{};diag.state=CheckState::Failed;diag.dns_ms=26;diag.tcp_ms=58;diag.total_ms=168;diag.curl_code=60;diag.phase="Failed";diag.message="Illustrative desktop result. Certificate validation failed.";
     draw_diagnostics(c,true,true,"Local IPv4: 192.0.2.10",diag);
     if(!save(c,base+"/diagnostics-failure.ppm")) return 1;
-    std::deque<Entry> log{{"DevOpsNX2 0.2.0",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.2.1",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;
