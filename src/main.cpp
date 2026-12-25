@@ -72,7 +72,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.0.8",green);
+    add("DevOpsNX2 0.0.9",green);
     add("Native Switch 2 terminal / diagnostic preview");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -110,7 +110,8 @@ int main() {
         for(const auto& p:profiles.items()) if(p.name==active)
             for(size_t i=0;i<command_catalog().size();++i) if(command_catalog()[i].name==p.service) catalog_group=i;
     };
-    size_t profile_selected=0,edit_index=0;
+    ProfileBrowser profile_browser;
+    size_t edit_index=0,delete_index=0;
     int field=0;
     Profile draft;
     auto save_profiles=[&](const ProfileStore& next) {
@@ -120,7 +121,7 @@ int main() {
     auto open_profiles=[&]() {
         if(probe.active()) { add("Cancel or finish HTTPS before opening profiles.",muted); return; }
         return_home=dashboard_screen; dashboard_screen=false;
-        profile_screen=true; editing=false; deleting=false;
+        profile_screen=true; editing=false; deleting=false; profile_browser.clamp(profiles);
     };
     auto cycle=[&](int direction) {
         if(field==0) return;
@@ -173,7 +174,7 @@ int main() {
         else if(tool==3) open_ssh();
     };
     while(running && appletMainLoop()) {
-        int touch_nav=-1,touch_card=-1;
+        int touch_nav=-1,touch_card=-1,touch_filter=-1,touch_row=-1;
         SDL_Event e;
         while(SDL_PollEvent(&e)) {
             if(e.type==SDL_QUIT) running=false;
@@ -181,6 +182,8 @@ int main() {
                 int x=int(e.tfinger.x*W),y=int(e.tfinger.y*H);
                 touch_nav=nav_at(x,y);
                 touch_card=dashboard_screen?dashboard_at(x,y):-1;
+                touch_filter=profile_screen&&!editing&&!deleting?profile_filter_at(x,y):-1;
+                touch_row=profile_screen&&!editing&&!deleting?profile_row_at(x,y):-1;
             }
         }
         padUpdate(&pad); auto buttons=padGetButtonsDown(&pad);
@@ -245,7 +248,7 @@ int main() {
                     auto next=profiles;
                     if(next.upsert(edit_index,draft,notice)) {
                         const auto old=edit_index<profiles.items().size()?profiles.items()[edit_index].name:std::string{};
-                        if(save_profiles(next)) { if(!old.empty()&&active==old) active=draft.name; profile_selected=edit_index; editing=false; }
+                        if(save_profiles(next)) { if(!old.empty()&&active==old) active=draft.name; profile_browser.select_index(profiles,edit_index); editing=false; }
                     }
                 } else {
                     if(buttons&HidNpadButton_Up) field=(field+2)%3;
@@ -261,39 +264,46 @@ int main() {
                 if(buttons&HidNpadButton_B) { deleting=false; notice="Delete cancelled."; }
                 else if(buttons&HidNpadButton_A) {
                     auto next=profiles;
-                    auto old=profiles.items()[profile_selected].name;
-                    if(next.erase(profile_selected)&&save_profiles(next)) {
-                        if(active==old) active.clear();
-                        if(profile_selected>=profiles.items().size()) profile_selected=profiles.items().empty()?0:profiles.items().size()-1;
+                    if(delete_index<profiles.items().size()) {
+                        const auto old=profiles.items()[delete_index].name;
+                        if(next.erase(delete_index)&&save_profiles(next)) {
+                            if(active==old) active.clear();
+                            profile_browser.clamp(profiles);
+                        }
                     }
                     deleting=false;
                 }
             } else if(buttons&HidNpadButton_B || buttons&HidNpadButton_Minus) { profile_screen=false; dashboard_screen=return_home; }
             else {
                 const auto count=profiles.items().size();
-                if(count && (buttons&HidNpadButton_Up)) profile_selected=(profile_selected+count-1)%count;
-                if(count && (buttons&HidNpadButton_Down)) profile_selected=(profile_selected+1)%count;
+                if(touch_filter>=0) { profile_browser.set_filter(size_t(touch_filter)); buttons=0; }
+                else if(touch_row>=0) { profile_browser.select_row(profiles,profile_browser.page_start()+size_t(touch_row)); buttons=0; }
+                if(buttons&HidNpadButton_L) profile_browser.cycle_filter(-1);
+                if(buttons&HidNpadButton_R) profile_browser.cycle_filter(1);
+                if(buttons&HidNpadButton_Up) profile_browser.move(profiles,-1);
+                if(buttons&HidNpadButton_Down) profile_browser.move(profiles,1);
+                const auto profile_selected=profile_browser.selected(profiles);
                 if(buttons&HidNpadButton_X) {
                     if(!profiles.writable()) notice="Profile file is read-only.";
                     else if(count>=ProfileStore::limit) notice="Profile limit reached.";
-                    else { edit_index=count; draft={"",services[0],environments[0]}; field=0; editing=true; notice.clear(); }
-                } else if(count && (buttons&HidNpadButton_Y)) {
-                    if(profiles.writable()) { edit_index=profile_selected; draft=profiles.items()[profile_selected]; field=0; editing=true; notice.clear(); }
+                    else { edit_index=count; draft={"",services[profile_browser.filter()?profile_browser.filter()-1:0],environments[0]}; field=0; editing=true; notice.clear(); }
+                } else if(profile_selected && (buttons&HidNpadButton_Y)) {
+                    if(profiles.writable()) { edit_index=*profile_selected; draft=profiles.items()[*profile_selected]; field=0; editing=true; notice.clear(); }
                     else notice="Profile file is read-only.";
-                } else if(count && (buttons&HidNpadButton_ZR)) {
-                    if(profiles.writable()) deleting=true; else notice="Profile file is read-only.";
-                } else if(count && (buttons&HidNpadButton_A)) {
-                    active=profiles.items()[profile_selected].name; notice="Selected locally. No connection established.";
+                } else if(profile_selected && (buttons&HidNpadButton_ZR)) {
+                    if(profiles.writable()) {delete_index=*profile_selected; deleting=true; notice.clear();} else notice="Profile file is read-only.";
+                } else if(profile_selected && (buttons&HidNpadButton_A)) {
+                    active=profiles.items()[*profile_selected].name; notice="Selected locally. No connection established.";
                     add("Profile context selected (local only).",green); profile_screen=false; dashboard_screen=return_home;
                 }
             }
-            if(profile_screen) draw_profiles(canvas,profiles,profile_selected,active,notice,editing,draft,field,deleting);
+            if(profile_screen) draw_profiles(canvas,profiles,profile_browser,active,notice,editing,draft,field,deleting);
             else draw_base();
             present(); SDL_Delay(16); continue;
         }
         if(buttons&HidNpadButton_ZR) { open_ssh(); if(ssh_screen) { draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.active()?ssh.phase():ssh.outcome(),ssh_result,ssh_available,ssh.elapsed_ms()); present(); SDL_Delay(16); continue; } }
         if(buttons&HidNpadButton_ZL) { open_catalog(); if(catalog_screen) { draw_catalog(canvas,catalog_group,catalog_selected); present(); SDL_Delay(16); continue; } }
-        if(buttons&HidNpadButton_Minus) { open_profiles(); if(profile_screen) { draw_profiles(canvas,profiles,profile_selected,active,notice,editing,draft,field,deleting); present(); SDL_Delay(16); continue; } }
+        if(buttons&HidNpadButton_Minus) { open_profiles(); if(profile_screen) { draw_profiles(canvas,profiles,profile_browser,active,notice,editing,draft,field,deleting); present(); SDL_Delay(16); continue; } }
         if(buttons&HidNpadButton_L) selected=(selected+devops::shortcuts.size()-1)%devops::shortcuts.size();
         if(buttons&HidNpadButton_R) selected=(selected+1)%devops::shortcuts.size();
         if(buttons&HidNpadButton_Up) scroll=std::min(scroll+3,std::max(0,int(loglines.size())-terminal_visible));
@@ -314,7 +324,7 @@ int main() {
         if(running) {
             if(catalog_screen) draw_catalog(canvas,catalog_group,catalog_selected);
             else if(ssh_screen) draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.active()?ssh.phase():ssh.outcome(),ssh_result,ssh_available,ssh.elapsed_ms());
-            else if(profile_screen) draw_profiles(canvas,profiles,profile_selected,active,notice,editing,draft,field,deleting);
+            else if(profile_screen) draw_profiles(canvas,profiles,profile_browser,active,notice,editing,draft,field,deleting);
             else draw_base();
             present();
         }

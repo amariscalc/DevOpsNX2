@@ -42,7 +42,7 @@ void shell(Canvas& c,Screen active) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.0.8",ink,raised);
+    badge(c,1058,25,"v0.0.9",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Terminal","Profiles","CLI library","SSH"};
@@ -242,36 +242,90 @@ void draw_ssh(Canvas& c,const std::string& ip,const std::string& pin,int field_i
     if(result.empty())c.text(289,490,"No check yet. Obtain the fingerprint through a trusted channel.",muted,Font::Body,943);
     hints(c,{{"Up/Down","Field"},{"A","Edit / verify"},{"B","Cancel / back"},{"+","Exit"}});
 }
-void draw_profiles(Canvas& c,const ProfileStore& store,size_t selection,const std::string& active,const std::string& notice,bool editing,const Profile& draft,int field_idx,bool deleting) {
-    shell(c,Screen::Profiles);section(c,"Connection profiles","Organize local service contexts without credentials");
-    block(c,268,182,364,450);block(c,645,182,611,450);
-    c.text(287,196,"Saved profiles",ink,Font::Strong,300);
-    badge(c,552,196,std::to_string(store.items().size()),muted,dark);
-    const auto& items=store.items();size_t top=selection>4?selection-4:0;
-    for(size_t i=top;i<items.size()&&i<top+5;++i){
-        int y=237+int(i-top)*72;focus(c,283,y,334,62,i==selection);
-        c.text(298,y+5,items[i].name,ink,Font::Body,303);
-        c.text(298,y+32,items[i].service+" / "+items[i].environment,muted,Font::Small,265);
-        if(items[i].name==active)c.round_rect(590,y+37,8,8,4,green);
+namespace {
+struct ProviderStyle { const char* mark; unsigned tint,fill; };
+ProviderStyle provider_style(const std::string& service) {
+    if(service=="AWS") return {"AWS",0xffc477,0x3c3024};
+    if(service=="Azure") return {"AZ",0x79c6ff,0x243b51};
+    if(service=="OpenShift") return {"OC",0xffa4a8,0x412b37};
+    if(service=="Kubernetes") return {"K8",0xb2a5ff,0x332c51};
+    return {"SSH",0x58e6b0,0x203b39};
+}
+void service_mark(Canvas& c,int x,int y,const std::string& name,int size=46) {
+    const auto style=provider_style(name);
+    c.round_rect(x,y,size,size,10,style.fill);
+    const int w=c.measure(style.mark,Font::Small);
+    c.text(x+(size-w)/2,y+(size-21)/2,style.mark,style.tint,Font::Small,w+2);
+}
+}
+int profile_filter_at(int x,int y) {
+    if(y<182||y>=230||x<268) return -1;
+    const int slot=(x-268)/166;
+    return slot<6&&(x-268)%166<158?slot:-1;
+}
+int profile_row_at(int x,int y) {
+    if(x<283||x>=773||y<269||y>=581) return -1;
+    const int slot=(y-269)/78;
+    return (y-269)%78<68?slot:-1;
+}
+void draw_profiles(Canvas& c,const ProfileStore& store,const ProfileBrowser& browser,const std::string& active,const std::string& notice,bool editing,const Profile& draft,int field_idx,bool deleting) {
+    shell(c,Screen::Profiles);section(c,"Connection profiles","Filter service contexts and manage local environments");
+    for(size_t i=0;i<=services.size();++i) {
+        const int x=268+int(i)*166;
+        const bool current=i==browser.filter();
+        focus(c,x,182,158,48,current);
+        const std::string name=i==0?"All services":services[i-1];
+        const unsigned tint=i==0?muted:provider_style(name).tint;
+        c.round_rect(x+11,202,9,9,4,tint);
+        c.text(x+29,194,name,current?ink:muted,Font::Small,124);
     }
-    if(items.empty())paragraph(c,287,250,316,"No saved profiles. Press X to create one.");
-    c.text(665,196,editing?"Edit profile":"Profile details",ink,Font::Strong,540);
-    if(editing){
-        field(c,662,237,577,"Name",draft.name.empty()?"Enter a label":draft.name,field_idx==0);
-        field(c,662,316,577,"Service",draft.service,field_idx==1);
-        field(c,662,395,577,"Environment",draft.environment,field_idx==2);
-        c.text(666,485,"Local metadata only. Never enter secrets.",muted,Font::Small,559);
-    }else if(selection<items.size()){
-        const auto& p=items[selection];
-        c.text(666,242,p.name,ink,Font::Heading,568);
-        badge(c,666,296,p.name==active?"Active context":"Not selected",p.name==active?green:muted,p.name==active?0x203b39:dark);
-        c.text(666,350,"Service",muted,Font::Small,240);c.text(666,374,p.service,ink,Font::Strong,250);
-        c.text(951,350,"Environment",muted,Font::Small,240);c.text(951,374,p.environment,ink,Font::Strong,250);
-        paragraph(c,666,436,550,"Select this context to personalize the CLI library. It does not open a cloud session.");
-    }else paragraph(c,666,245,550,"Create a profile to group future connections.");
-    if(deleting){c.round_rect(662,511,577,56,10,0x422a32);c.text(676,525,"Delete this profile?   A Confirm / B Cancel",red,Font::Body,548);}
-    if(!notice.empty())c.text(666,586,notice,muted,Font::Small,556);
+    block(c,268,244,520,388);block(c,800,244,456,388);
+    const auto& items=store.items();
+    const auto list=browser.visible(store);
+    const auto selected=browser.selected(store);
+    const size_t top=browser.page_start();
+    for(size_t pos=top;pos<list.size()&&pos<top+ProfileBrowser::page_size;++pos) {
+        const auto& p=items[list[pos]];const int y=269+int(pos-top)*78;
+        focus(c,283,y,490,68,pos==browser.cursor());
+        service_mark(c,295,y+11,p.service);
+        c.text(354,y+8,p.name,ink,Font::Strong,390);
+        c.text(354,y+36,p.service+" / "+p.environment,muted,Font::Small,300);
+        if(p.name==active) {
+            c.round_rect(682,y+37,76,23,11,0x203b39);
+            c.text(694,y+38,"Active",green,Font::Small,61);
+        }
+    }
+    if(list.empty()) {
+        c.text(293,279,"No matching profiles",ink,Font::Strong,460);
+        paragraph(c,293,315,450,store.writable()?"Press X to create a profile or choose another service.":"This profile file is read-only. Check the load error.");
+    }
+    const std::string page=list.empty()?"0 profiles":std::to_string(top+1)+"-"+std::to_string(std::min(top+ProfileBrowser::page_size,list.size()))+" of "+std::to_string(list.size());
+    c.text(288,596,page+"  /  "+std::to_string(items.size())+" total",muted,Font::Small,320);
+    if(!store.writable()) badge(c,662,585,"Read-only",amber,0x392f21);
+    c.text(820,257,editing?"Profile editor":deleting?"Confirm deletion":"Context details",ink,Font::Strong,410);
+    if(editing) {
+        field(c,816,296,424,"Name",draft.name.empty()?"Enter a label":draft.name,field_idx==0);
+        field(c,816,374,424,"Service",draft.service,field_idx==1);
+        field(c,816,452,424,"Environment",draft.environment,field_idx==2);
+        c.text(820,537,"Local metadata only. Never enter secrets.",muted,Font::Small,414);
+    } else if(selected) {
+        const auto& p=items[*selected];const auto style=provider_style(p.service);
+        service_mark(c,818,299,p.service,58);
+        c.text(890,300,p.service,style.tint,Font::Strong,338);
+        c.text(890,332,p.environment,muted,Font::Small,338);
+        c.text(820,378,p.name,ink,Font::Heading,416);
+        badge(c,820,427,p.name==active?"Active context":"Not selected",p.name==active?green:muted,p.name==active?0x203b39:dark);
+        if(deleting) {
+            c.round_rect(816,477,424,79,10,0x422a32);
+            c.text(830,490,"Delete this local profile?",red,Font::Body,395);
+            c.text(830,521,"A Confirm / B Cancel",ink,Font::Small,395);
+        } else paragraph(c,820,478,416,"Select this context to personalize the CLI library. No session is opened.");
+    } else {
+        paragraph(c,820,303,416,"Choose a profile to inspect its service and environment.");
+    }
+    if(!notice.empty()) c.text(820,586,notice,muted,Font::Small,410);
     if(editing)hints(c,{{"Up/Down","Field"},{"A","Edit / cycle"},{"L/R","Change"},{"Y","Save"},{"B","Cancel"},{"+","Exit"}});
-    else hints(c,{{"Up/Down","Select"},{"A","Activate"},{"X","New"},{"Y","Edit"},{"ZR","Delete"},{"B","Back"},{"+","Exit"}});
+    else if(deleting)hints(c,{{"A","Confirm deletion"},{"B","Cancel"},{"+","Exit"}});
+    else hints(c,{{"L/R","Filter"},{"Up/Down","Select"},{"A","Activate"},{"X","New"},{"Y","Edit"},{"ZR","Delete"},{"B","Back"},{"+","Exit"}});
 }
 }

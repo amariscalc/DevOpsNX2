@@ -1,6 +1,6 @@
 # DevOpsNX2
 
-**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.0.8 source preview
+**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.0.9 source preview
 
 DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. This release establishes the UI, local command dispatcher, network diagnostics and future cloud-provider boundaries. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
@@ -18,6 +18,10 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | --- | --- |
 | <img src="docs/screenshots/profiles.png" width="640" alt="Profile list and selected OpenShift context"> | <img src="docs/screenshots/profile-editor.png" width="640" alt="Editing a local profile"> |
 
+| AWS profile filter | Delete confirmation |
+| --- | --- |
+| <img src="docs/screenshots/profiles-aws.png" width="640" alt="Provider-filtered AWS profiles with distinct environments"> | <img src="docs/screenshots/profile-delete.png" width="640" alt="Explicit local profile deletion confirmation"> |
+
 <img src="docs/screenshots/ssh-check.png" width="900" alt="SSH lab identity check with fictional IPv4 and SHA256 fingerprint">
 
 | SSH identity verified (illustrative desktop view) | SSH identity mismatch (illustrative desktop view) |
@@ -28,7 +32,19 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | --- | --- |
 | <img src="docs/screenshots/catalog-aws.png" width="640" alt="Offline AWS CLI command reference with illustrative output"> | <img src="docs/screenshots/catalog-openshift.png" width="640" alt="Offline OpenShift CLI command reference"> |
 
-## New in 0.0.8 — workspace dashboard
+## New in 0.0.9 — provider profile browser
+
+- Redesigned profile browser with six service tabs, provider-specific color accents and original text-based icons for SSH, AWS, Azure, OpenShift and Kubernetes.
+- L/R switches filters; Up/Down navigates a paginated list of up to four visible profile cards. Touch can select a filter or a row when SDL supplies finger events.
+- The details panel shows the provider, environment, name and active context. A selected context is still only local metadata, not an authenticated connection.
+- New profiles default to the selected provider filter. Editing a profile into a different provider automatically returns to All services so the saved profile remains visible.
+- Filtered indices resolve to actual storage indices before any edit, activation or confirmed deletion. Empty filters, pagination, selection after deletion, and invalid filter indices are covered by host-side tests.
+- A dedicated confirmation view displays the exact selected profile before deletion; touch selection and navigation are disabled while editing or confirming.
+- Two additional screenshots demonstrate provider filtering and deletion confirmation. All screenshots have been regenerated.
+
+Existing TSV profile files remain compatible; no credentials, endpoints, authentication or cloud requests are added.
+
+## Changes in 0.0.8 — workspace dashboard
 
 - The application now starts on an Overview dashboard instead of the terminal.
 - Four large, controller-friendly tool cards: Terminal, Connection profiles, CLI library and SSH identity.
@@ -116,7 +132,7 @@ Linux or WSL2, Docker, and a working local `ounce-devkit` image are required. Th
 ```bash
 git clone https://github.com/amariscalc/DevOpsNX2.git
 cd DevOpsNX2
-bash switch2.sh 2>&1 | tee build-008.log
+bash switch2.sh 2>&1 | tee build-009.log
 ```
 
 The script installs `switch-libssh2` when needed. If the optional portlib is incompatible with your SDK, build without SSH using `ENABLE_SSH=0 bash switch2.sh`. Other features remain available.
@@ -209,11 +225,12 @@ Open the Connection profiles card on the dashboard or press Minus in the termina
 | A | Activate local context | Edit name or cycle field |
 | X | New profile | — |
 | Y | Edit selected profile | Save |
-| L / R | — | Cycle service or environment |
+| L / R | Filter by service | Cycle service or environment |
 | ZR | Request deletion (A confirms) | — |
 | B | Back/cancel deletion | Cancel edit |
+| Tap filter or row (experimental) | Select only; A activates | Disabled |
 
-The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv`. It stores only the name, service and environment. Profile selection lasts for the current session; stored profiles can be loaded on the next launch. Names are restricted to 32 ASCII letters, digits, spaces, underscores and hyphens. Do not use secrets or sensitive internal labels. A save is attempted via a temporary file and rename; filesystem behavior on Switch 2 still requires validation. A failed save does not commit the edit in memory. An invalid existing file is kept unchanged and the manager becomes read-only.
+The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv`. It stores only the name, service and environment. The active profile and provider filter last for the current session; stored profiles can be loaded on the next launch. Names are restricted to 32 ASCII letters, digits, spaces, underscores and hyphens. Do not use secrets or sensitive internal labels. A save is attempted via a temporary file and rename; filesystem behavior on Switch 2 still requires validation. A failed save does not commit the edit in memory. An invalid existing file is kept unchanged and the manager becomes read-only.
 
 ## Architecture
 
@@ -223,7 +240,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv`. It stores only the na
 - `src/diagnostics.cpp`: local network and fixed HTTPS checks.
 - `src/catalog.cpp`: local command reference data and exact-match lookup.
 - `src/ssh_probe.cpp`: manual SSH handshake and strict host-key verification.
-- `src/profiles.cpp`: local validated profile storage.
+- `src/profiles.cpp`: local validated profile storage and independently testable filtered profile navigation.
 - `src/ui.cpp`: shared 1280 × 720 framebuffer drawing.
 - `src/font_atlas.hpp`: embedded antialiased ASCII fonts; see `FONT-LICENSE.txt`.
 - `tools/make_fonts.py`: reproducible font atlas generator (optional; Python Pillow and DejaVu fonts required).
@@ -243,7 +260,7 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 23 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks and the framebuffer/navigation tests also pass. Recreate the ten README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
+The 23 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks and the framebuffer/navigation tests also pass. Recreate the twelve README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
 
 ```bash
 bash tests/ssh_integration.sh

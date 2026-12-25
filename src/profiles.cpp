@@ -5,6 +5,45 @@
 namespace devops {
 const std::vector<std::string> services{"SSH","AWS","Azure","OpenShift","Kubernetes"};
 const std::vector<std::string> environments{"Lab","Development","Test","Staging","Production"};
+std::vector<size_t> ProfileBrowser::visible(const ProfileStore& store) const {
+    std::vector<size_t> out;
+    for(size_t i=0;i<store.items().size();++i)
+        if(filter_==0 || store.items()[i].service==services[filter_-1]) out.push_back(i);
+    return out;
+}
+std::optional<size_t> ProfileBrowser::selected(const ProfileStore& store) const {
+    const auto list=visible(store);
+    if(cursor_>=list.size()) return std::nullopt;
+    return list[cursor_];
+}
+void ProfileBrowser::set_filter(size_t value) {
+    if(value>services.size() || value==filter_) return;
+    filter_=value; cursor_=0;
+}
+void ProfileBrowser::cycle_filter(int delta) {
+    const int n=int(services.size()+1);
+    set_filter(size_t((int(filter_)+(delta<0?-1:1)+n)%n));
+}
+void ProfileBrowser::move(const ProfileStore& store,int delta) {
+    const auto count=visible(store).size();
+    if(count==0) { cursor_=0; return; }
+    cursor_=std::min(cursor_,count-1);
+    cursor_=(cursor_+count+(delta<0?count-1:1))%count;
+}
+void ProfileBrowser::clamp(const ProfileStore& store) {
+    const auto count=visible(store).size();
+    cursor_=count?std::min(cursor_,count-1):0;
+}
+void ProfileBrowser::select_row(const ProfileStore& store,size_t position) {
+    if(position<visible(store).size()) cursor_=position;
+}
+void ProfileBrowser::select_index(const ProfileStore& store,size_t index) {
+    if(index>=store.items().size()) { clamp(store); return; }
+    auto list=visible(store);
+    auto it=std::find(list.begin(),list.end(),index);
+    if(it==list.end()) { set_filter(0); list=visible(store); it=std::find(list.begin(),list.end(),index); }
+    if(it!=list.end()) cursor_=size_t(it-list.begin());
+}
 bool valid_profile(const Profile& p, std::string& error) {
     if(p.name.empty() || p.name.size()>32 || p.name.front()==' ' || p.name.back()==' ' ||
         !std::all_of(p.name.begin(),p.name.end(),[](unsigned char ch){

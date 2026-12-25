@@ -23,6 +23,24 @@ int main(int argc,char** argv) {
     check(!s.upsert(ProfileStore::limit,{"Overflow","SSH","Test"},error));
     check(s.erase(0)); check(s.items().size()==15);
     check(!s.erase(99));
+    ProfileStore filtered;
+    check(filtered.upsert(0,{"Cloud","AWS","Lab"},error));
+    check(filtered.upsert(1,{"Cluster","OpenShift","Test"},error));
+    check(filtered.upsert(2,{"Cloud 2","AWS","Production"},error));
+    for(size_t i=3;i<7;++i) check(filtered.upsert(i,{"Cloud "+std::to_string(i),"AWS","Test"},error));
+    ProfileBrowser browser;
+    check(browser.selected(filtered)==0);
+    browser.set_filter(2);
+    check(browser.visible(filtered)==std::vector<size_t>({0,2,3,4,5,6}));
+    browser.move(filtered,-1); check(browser.selected(filtered)==6 && browser.page_start()==4);
+    browser.move(filtered,1); check(browser.selected(filtered)==0 && browser.page_start()==0);
+    browser.select_row(filtered,1); check(browser.selected(filtered)==2);
+    browser.set_filter(3); check(!browser.selected(filtered)); browser.move(filtered,1); check(!browser.selected(filtered));
+    browser.cycle_filter(1); check(browser.selected(filtered)==1);
+    browser.select_index(filtered,2); check(browser.filter()==0 && browser.selected(filtered)==2);
+    browser.set_filter(2); browser.select_index(filtered,6);
+    check(filtered.erase(6)); browser.clamp(filtered); check(browser.selected(filtered)==5);
+    browser.set_filter(99); check(browser.filter()==2);
     { std::ofstream out(path,std::ios::binary); out<<"DEVOPSNX2-PROFILES-1\n"<<"bad\0row\n"; }
     ProfileStore broken; check(!broken.load(path,error)); check(!broken.writable());
     check(!broken.save(path,error)); check(!broken.upsert(0,{"Valid","AWS","Lab"},error));

@@ -32,5 +32,7 @@ void draw_dashboard(Canvas&,int selected,const DashboardState& state);
 void draw_terminal(Canvas&,size_t selected,const std::string& status,const std::deque<Entry>& log,int scroll,const std::string& context);
 void draw_catalog(Canvas&,size_t group,size_t selected);
 void draw_ssh(Canvas&,const std::string& ip,const std::string& pin,int field,const std::string& phase,const std::vector<std::string>& result,bool available,long elapsed_ms=0);
-void draw_profiles(Canvas&,const ProfileStore&,size_t selection,const std::string& active,const std::string& notice,bool editing,const Profile& draft,int field,bool deleting);
+int profile_filter_at(int x,int y);
+int profile_row_at(int x,int y);
+void draw_profiles(Canvas&,const ProfileStore&,const ProfileBrowser&,const std::string& active,const std::string& notice,bool editing,const Profile& draft,int field,bool deleting);
 }
