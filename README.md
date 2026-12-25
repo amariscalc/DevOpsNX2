@@ -1,6 +1,6 @@
 # DevOpsNX2
 
-**Native DevOps workspace for Nintendo Switch 2 homebrew.**
+**Native DevOps workspace for Nintendo Switch 2 homebrew.** Created by [@amariscalc](https://github.com/amariscalc).
 
 DevOpsNX2 is a C++17 and SDL2 application built with libounce for an existing, working HBMenu environment. It brings a terminal, connection profiles, custom environments, network diagnostics, OpenShift/Kubernetes browsing, GitHub and GitHub Actions together in a controller-friendly workspace. It is an independent homebrew source preview, not a port of the official cloud CLIs or a general-purpose shell.
 
@@ -12,7 +12,7 @@ DevOpsNX2 is a C++17 and SDL2 application built with libounce for an existing, w
 
 | Module | Current capability |
 | --- | --- |
-| OpenShift / Kubernetes | Authenticated project/namespace and resource metadata browsing with explicit pagination; separate offline detail snapshots and permission reviews |
+| OpenShift / Kubernetes | Authenticated project/namespace and resource metadata browsing, named server-generated details, explicit pagination, offline snapshots and permission reviews |
 | Authentication | Cluster access token, supported OpenShift username/password challenge, configured OAuth/OIDC device flow |
 | Connections | Local provider profiles, Certification/Development, Preproduction, Production and custom categories |
 | GitHub | Public and authorized private repository metadata, optional fine-grained token |
@@ -42,7 +42,7 @@ Use a saved authorized OpenShift or Kubernetes profile. Set its trusted API host
 1. A opens Permissions; Y opens Sign in.
 2. After loading a session, return to Permissions, then press Right to open Live.
 3. Left switches between the project/namespace directory and resource view. A explicitly requests the selected list. In the directory use Up/Down and Right to select a project. If directory listing is forbidden or unsupported, switch to resources and enter a known authorized namespace with X.
-4. L/R selects Pods, Deployments, Services, Routes, PersistentVolumeClaims, ConfigMaps or Secrets. A refreshes the first page; Y requests the next page when available. Up/Down selects and scrolls the current page; B cancels an active local request or returns.
+4. L/R selects Pods, Deployments, Services, Routes, PersistentVolumeClaims, ConfigMaps or Secrets. A refreshes the first page; Y requests the next page when available. Up/Down selects and scrolls the current page; Right opens the selected named resource detail. ZR accepts a known resource name for a direct named GET without requiring list access. B cancels an active local request or returns.
 
 <img src="docs/screenshots/cluster-live-projects.png" width="1000" alt="Illustrative project directory">
 
@@ -50,7 +50,18 @@ Use a saved authorized OpenShift or Kubernetes profile. Set its trusted API host
 | --- | --- |
 | <img src="docs/screenshots/cluster-live-resources.png" width="640" alt="Illustrative authenticated names-only resource page"> | <img src="docs/screenshots/cluster-live-denied.png" width="640" alt="Illustrative HTTP 403 response"> |
 
-The connected user's actual API authorization determines whether each list is returned. The client does not infer a role from environment categories or from an empty list. Requests are explicit, read-only, scoped to a selected namespace for resources, and paginated with a 50-name page limit and a 256 KiB response bound. The directory uses the OpenShift projects API or Kubernetes namespaces API as appropriate. Only [PartialObjectMetadataList](https://kubernetes.io/docs/reference/using-api/api-concepts/#metadata-only-fetches) responses are accepted; no full-resource fallback is attempted. API support varies, particularly on aggregated APIs. A 403 is distinguished from 401, unsupported responses (404/405/406), expired pagination (410), and invalid/failed transport. No secret values, labels, annotations or resource bodies are displayed or written to disk. The current live view is names-only; it does not report workload health, retrieve logs, or perform mutations.
+The connected user's actual API authorization determines whether each list is returned. The client does not infer a role from environment categories or from an empty list. Requests are explicit, read-only, scoped to a selected namespace for resources, and paginated with a 50-name page limit and a 256 KiB response bound. The directory uses the OpenShift projects API or Kubernetes namespaces API as appropriate. Only [PartialObjectMetadataList](https://kubernetes.io/docs/reference/using-api/api-concepts/#metadata-only-fetches) responses are accepted; no full-resource fallback is attempted. API support varies, particularly on aggregated APIs. A 403 is distinguished from 401, unsupported responses (404/405/406), expired pagination (410), and invalid/failed transport. No secret values, labels, annotations or resource bodies are displayed or written to disk. The list view is names-only. Named detail requests are separate, explicitly initiated GETs. No resource logs or mutations are supported.
+
+### Live resource detail
+
+Right opens the selected resource; ZR lets you enter a known resource name (useful when the user has named GET permission but not list permission). A refreshes, Up/Down scrolls and B returns to the cached list. The request asks the [Kubernetes Table API](https://kubernetes.io/docs/reference/using-api/api-concepts/#table-fetches) for a single named object with `includeObject=None`. It accepts a matching Table representation only, with no embedded object or full-object fallback.
+
+| Pod details | Deployment details |
+| --- | --- |
+| <img src="docs/screenshots/cluster-live-pod-detail.png" width="640" alt="Illustrative Pod readiness and restart count"> | <img src="docs/screenshots/cluster-live-deployment-detail.png" width="640" alt="Illustrative Deployment replica information"> |
+| <img src="docs/screenshots/cluster-live-pvc-detail.png" width="640" alt="Illustrative PVC capacity and storage class"> | <img src="docs/screenshots/cluster-live-detail-denied.png" width="640" alt="Illustrative named GET permission denial"> |
+
+The server supplies the available columns: Pods readiness/status/restarts, Deployments ready/up-to-date/available, Services type/IPs/ports, Routes host/service/termination, PVC phase/capacity/class, and ConfigMaps/Secrets key counts (Secret type where supplied). Only recognized operational scalar fields are displayed; Secret values and full YAML/JSON manifests are not requested or shown. Fields are not guaranteed on every API implementation; aggregated endpoints can reject Table negotiation. A named GET is authorized independently of list; a 403 does not imply the resource is missing.
 
 ### Authentication
 
@@ -135,7 +146,7 @@ Copy `dist/switch/DevOpsNX2/DevOpsNX2.nro` to `sdmc:/switch/DevOpsNX2/DevOpsNX2.
 
 | Input | Action |
 | --- | --- |
-| D-pad | Move between workspace tool cards |
+| D-pad | Move between seven workspace tool cards |
 | A | Open selected tool |
 | X | Open GitHub repository browser |
 | Tap card (experimental) | Open that tool |
@@ -265,7 +276,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores 
 | `src/profiles.cpp` | Profile storage, categories, validation and filters |
 | `src/diagnostics.cpp`, `src/ssh_probe.cpp` | HTTPS diagnostic and manually scoped SSH identity check |
 | `src/cluster_login.cpp`, `src/cluster_review.cpp` | Endpoint-bound sessions, verified TLS authentication, permission review and metadata transport |
-| `src/cluster_live.cpp`, `src/cluster_access.cpp`, `src/cluster_snapshot.cpp` | Live metadata pagination, permission decisions and offline summary model |
+| `src/cluster_live.cpp`, `src/cluster_detail.cpp`, `src/cluster_access.cpp`, `src/cluster_snapshot.cpp` | Live metadata pagination, bounded named Table detail, permission decisions and offline summary model |
 | `src/github_lookup.cpp`, `src/github_session.cpp`, `src/github_state.cpp` | Repository-scoped read-only API client and view models |
 | `src/providers.cpp`, `src/integrations.hpp` | Provider integrations and extension registry |
 | `tools/` | Screenshot renderer, offline exporter, fonts, icon and NRO validation |
@@ -278,7 +289,7 @@ bash tools/screenshots.sh
 python3 tools/check_nro.py dist/switch/DevOpsNX2/DevOpsNX2.nro
 ```
 
-Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, cluster login, permissions, strict partial metadata lists, pagination query handling and offline snapshot validation. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
+Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling and offline snapshot validation. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
 
 Optional isolated OpenSSH handshake test (OpenSSH server, ssh-keygen, Python 3 and host libssh2 required):
 
@@ -297,6 +308,6 @@ The test uses temporary files and an ephemeral loopback listening socket; it doe
 
 ## Credits
 
-Created by [Alberto Antonio Mariscal Casado](https://github.com/amariscalc). Independent community project; not affiliated with Nintendo, AWS, Microsoft or Red Hat.
+Created by [@amariscalc](https://github.com/amariscalc). Independent community project; not affiliated with Nintendo, AWS, Microsoft or Red Hat.
 
 Development references: [libounce](https://github.com/ouncebrew/libounce), [ounce-devkit](https://github.com/ouncebrew/ounce-devkit), [HomeNX2](https://github.com/amariscalc/HomeNX2), SDL2, libcurl, libssh2, Mbed TLS and DejaVu Sans / Sans Mono. The raster font license is included separately.

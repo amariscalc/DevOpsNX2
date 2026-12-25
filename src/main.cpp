@@ -126,7 +126,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.2.1",green);
+    add("DevOpsNX2 0.2.2",green);
     add("Native Switch 2 DevOps workspace");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -147,8 +147,8 @@ int main() {
     ClusterBrowser cluster;
     ClusterReview cluster_review;
     ClusterLogin cluster_login;
-    bool login_screen=false,login_id_token=true,live_screen=false;
-    LiveQuery live_query;size_t live_selected=0;
+    bool login_screen=false,login_id_token=true,live_screen=false,detail_screen=false;
+    LiveQuery live_query;size_t live_selected=0,detail_offset=0;
     AccessQuery access_query;
     bool review_screen=false;
     std::string cluster_notice;
@@ -156,7 +156,7 @@ int main() {
         if(probe.active()){add("Cancel or finish HTTPS before opening clusters.",muted);return;}
         return_home=dashboard_screen;dashboard_screen=false;cluster_screen=true;
         cluster.replace(demo_cluster());cluster_notice="Fictional data / no network";
-        review_screen=false;cluster_review.clear();cluster_login.clear();login_screen=false;live_screen=false;
+        review_screen=false;cluster_review.clear();cluster_login.clear();login_screen=false;live_screen=false;detail_screen=false;
     };
     std::string repo_target;
     GitHubView github_view=GitHubView::Repository;
@@ -310,7 +310,7 @@ int main() {
         if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !environment_screen && !probe.active() && !ssh.active() && !github.active() && !job_lookup.active() && !cluster_review.active() && !cluster_login.busy()) {
             if(ssh_screen) { ssh_ip.clear(); ssh_pin.clear(); ssh_result.clear(); ssh.clear_result(); }
             if(github_screen){github.clear();repo_target.clear();jobs_screen=false;job_lookup.clear();github_session.clear();auth_notice.clear();}
-            if(cluster_screen){cluster.replace({});cluster_notice.clear();cluster_review.clear();cluster_login.clear();login_screen=false;live_screen=false;review_screen=false;}
+            if(cluster_screen){cluster.replace({});cluster_notice.clear();cluster_review.clear();cluster_login.clear();login_screen=false;live_screen=false;detail_screen=false;review_screen=false;}
             profile_screen=catalog_screen=ssh_screen=diagnostics_screen=palette_screen=github_screen=cluster_screen=false;
             if(touch_nav==0) dashboard_screen=true;
             else open_tool(touch_nav-1);
@@ -331,6 +331,20 @@ int main() {
             if(review_screen){
                 if(live_screen){
                     const char* ca=curl_ok&&romfs?"romfs:/ca-bundle.pem":nullptr;
+                    if(detail_screen){
+                        if(cluster_review.active()){
+                            if(buttons&HidNpadButton_B)cluster_review.cancel();
+                            else cluster_review.tick();
+                        }else if(buttons&HidNpadButton_B){cluster_review.reset_detail();detail_screen=false;}
+                        else if(buttons&HidNpadButton_A){
+                            auto name=cluster_review.resource_detail().name;
+                            cluster_review.start_detail(live_query,name,ca);detail_offset=0;
+                        }else if(buttons&HidNpadButton_Up&&detail_offset) --detail_offset;
+                        else if(buttons&HidNpadButton_Down&&detail_offset+5<cluster_review.resource_detail().fields.size())++detail_offset;
+                        if(detail_screen)draw_cluster_detail(canvas,live_query,cluster_review.resource_detail(),detail_offset);
+                        else draw_cluster_live(canvas,cluster_review.endpoint(),live_query,cluster_review.live(),live_selected);
+                        present();SDL_Delay(16);continue;
+                    }
                     if(cluster_review.active()){
                         if(buttons&HidNpadButton_B)cluster_review.cancel();
                         else cluster_review.tick();
@@ -341,6 +355,14 @@ int main() {
                     }else if(buttons&HidNpadButton_Right&&live_query.projects&&cluster_review.live().phase==LivePhase::Ready&&live_selected<cluster_review.live().page.names.size()){
                         live_query.space=cluster_review.live().page.names[live_selected];access_query.space=live_query.space;cluster_review.reset_result();
                         live_query.projects=false;cluster_review.reset_live();live_selected=0;
+                    }else if(!live_query.projects&&buttons&HidNpadButton_Right&&cluster_review.live().phase==LivePhase::Ready&&live_selected<cluster_review.live().page.names.size()){
+                        auto name=cluster_review.live().page.names[live_selected];
+                        cluster_review.start_detail(live_query,name,ca);detail_screen=true;detail_offset=0;
+                    }else if(!live_query.projects&&buttons&HidNpadButton_ZR){
+                        std::string name;
+                        if(keyboard(name,"Authorized object name (no credentials)",253)&&!detail_path(live_query,name).empty()){
+                            cluster_review.start_detail(live_query,name,ca);detail_screen=true;detail_offset=0;
+                        }
                     }else if(buttons&HidNpadButton_X&&!live_query.projects){
                         std::string v;if(keyboard(v,"Authorized namespace / project",63)&&valid_access_namespace(v)){
                             live_query.space=v;access_query.space=v;cluster_review.reset_result();cluster_review.reset_live();live_selected=0;
@@ -356,7 +378,8 @@ int main() {
                         if(buttons&HidNpadButton_Up&&live_selected) --live_selected;
                         else if(buttons&HidNpadButton_Down&&live_selected+1<cluster_review.live().page.names.size())++live_selected;
                     }
-                    if(live_screen)draw_cluster_live(canvas,cluster_review.endpoint(),live_query,cluster_review.live(),live_selected);
+                    if(detail_screen)draw_cluster_detail(canvas,live_query,cluster_review.resource_detail(),detail_offset);
+                    else if(live_screen)draw_cluster_live(canvas,cluster_review.endpoint(),live_query,cluster_review.live(),live_selected);
                     else draw_cluster_access(canvas,cluster_review.endpoint(),access_query,cluster_review.has_token(),cluster_review.state());
                     present();SDL_Delay(16);continue;
                 }
@@ -408,7 +431,7 @@ int main() {
                     if(buttons&HidNpadButton_B)cluster_review.cancel();
                     else cluster_review.tick();
                 }else if(buttons&HidNpadButton_B){
-                    cluster_review.clear();cluster_login.clear();login_screen=false;live_screen=false;review_screen=false;
+                    cluster_review.clear();cluster_login.clear();login_screen=false;live_screen=false;detail_screen=false;review_screen=false;
                 }else if(buttons&HidNpadButton_X){
                     std::string v;
                     if(keyboard(v,"Authorized namespace / project",63)&&valid_access_namespace(v)){
@@ -417,7 +440,7 @@ int main() {
                 }else if(buttons&HidNpadButton_Right&&cluster_review.has_token()){
                     live_query={access_query.space,access_query.kind,access_query.space.empty(),false};
                     for(const auto& p:profiles.items())if(p.name==active)live_query.openshift=p.service=="OpenShift";
-                    cluster_review.reset_live();live_selected=0;live_screen=true;
+                    cluster_review.reset_live();live_selected=0;live_screen=true;detail_screen=false;
                 }else if(buttons&HidNpadButton_Y){
                     login_screen=true;
                 }else if(buttons&HidNpadButton_A){
@@ -436,7 +459,7 @@ int main() {
                 present();SDL_Delay(16);continue;
             }
             if(buttons&HidNpadButton_A){
-                cluster_review.clear();cluster_login.clear();login_screen=false;live_screen=false;access_query={};access_query.kind=cluster.kind();
+                cluster_review.clear();cluster_login.clear();login_screen=false;live_screen=false;detail_screen=false;access_query={};access_query.kind=cluster.kind();
                 for(const auto& p:profiles.items())if(p.name==active&&(p.service=="OpenShift"||p.service=="Kubernetes"))cluster_review.configure(p.host,p.port?p.port:default_port(p.service));
                 review_screen=true;
             }else if(buttons&HidNpadButton_B){cluster_screen=false;dashboard_screen=return_home;cluster.replace({});cluster_notice.clear();}

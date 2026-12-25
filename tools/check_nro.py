@@ -27,7 +27,7 @@ def inspect(data,icon,expected_version):
     require(len(nacp)==0x4000,"Invalid NACP size")
     def field(offset,size): return nacp[offset:offset+size].split(b"\0",1)[0].decode("utf-8")
     require(field(0,512)=="DevOpsNX2","Incorrect NACP title")
-    require(field(512,256)=="Alberto Antonio Mariscal Casado","Incorrect NACP author")
+    require(field(512,256)=="@amariscalc","Incorrect NACP author")
     require(field(0x3060,16)==expected_version,"Incorrect NACP version")
     return {"title":field(0,512),"author":field(512,256),"version":field(0x3060,16),"icon_bytes":len(icon),"romfs_bytes":len(items["romfs"])}
 

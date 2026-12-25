@@ -9,7 +9,7 @@
 #include <utility>
 namespace devops {
 namespace {
-constexpr unsigned surface=0x101a2a, card=0x172437, raised=0x1e3045, line=0x293d53, dark=0x0c1522;
+constexpr unsigned surface=0x101b2c, card=0x152338, raised=0x20384d, line=0x2b4058, dark=0x0b1626;
 constexpr unsigned cyan=0x62d7e9, amber=0xffc477, red=0xff9a9d, subdued=0x71879f;
 using fontdata::Glyph;
 struct FaceData {const Glyph* glyphs; std::vector<unsigned char> data;};
@@ -45,35 +45,58 @@ void section(Canvas& c,const std::string& title,const std::string& sub) {
     c.text(268,98,title,ink,Font::Heading,960);c.text(269,142,sub,muted,Font::Small,960);
 }
 enum class Screen {Overview,Diagnostics,Terminal,Profiles,Catalog,SSH,GitHub,Cluster};
+// Small native geometric pictograms, not borrowed artwork.
+void stroke(Canvas& c,int x,int y,int x2,int y2,unsigned color,int width=2){
+    int dx=std::abs(x2-x),sx=x<x2?1:-1,dy=-std::abs(y2-y),sy=y<y2?1:-1,e=dx+dy;
+    for(;;){c.rect(x-width/2,y-width/2,width,width,color);if(x==x2&&y==y2)break;int d=2*e;if(d>=dy){e+=dy;x+=sx;}if(d<=dx){e+=dx;y+=sy;}}
+}
+void mark(Canvas& c,int x,int y,int type,unsigned color,int scale=1){
+    auto l=[&](int a,int b,int d,int e){stroke(c,x+a*scale,y+b*scale,x+d*scale,y+e*scale,color,scale+1);};
+    auto r=[&](int a,int b,int w,int h){c.round_rect(x+a*scale,y+b*scale,w*scale,h*scale,2*scale,color);};
+    switch(type){
+        case 0: for(int a:{0,9})for(int b:{0,9})r(a,b,7,7);break;
+        case 1: l(0,8,4,8);l(4,8,7,2);l(7,2,11,14);l(11,14,15,7);l(15,7,19,7);break;
+        case 2: l(1,2,7,8);l(7,8,1,14);l(10,14,18,14);break;
+        case 3: l(0,4,6,4);l(6,4,9,7);l(9,7,18,7);l(18,7,18,16);l(18,16,0,16);l(0,16,0,4);break;
+        case 4: l(1,1,1,17);l(1,1,15,1);l(15,1,15,17);l(1,17,15,17);l(5,6,11,6);l(5,10,11,10);break;
+        case 5: l(9,0,17,4);l(17,4,17,10);l(17,10,9,18);l(9,18,1,10);l(1,10,1,4);l(1,4,9,0);l(5,9,8,12);l(8,12,13,6);break;
+        case 6: l(3,3,3,15);l(3,10,15,3);r(0,0,6,6);r(0,12,6,6);r(12,0,6,6);break;
+        case 7: l(9,3,2,13);l(9,3,16,13);l(2,13,16,13);r(6,0,6,6);r(0,11,6,6);r(13,11,6,6);break;
+    }
+}
 void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.rect(0,0,W,H,bg);
     c.rect(0,0,W,84,surface);
+    // Quiet gradient strip and custom terminal emblem.
+    for(int y=0;y<84;++y){unsigned blend_y=unsigned(y)*18/84;c.rect(0,y,W,1,0x101b2c+blend_y*0x000101);}
     c.rect(0,83,W,1,line);
-    c.round_rect(26,19,48,48,13,0x203b39);
-    c.text(34,24,">_",green,Font::Strong,36);
+    c.rect(0,0,150,3,green);c.rect(150,0,100,3,cyan);
+    c.round_rect(25,17,52,52,15,0x25445a);c.round_rect(27,19,48,48,13,0x112f40);
+    mark(c,31,25,2,green,2);
+
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.2.1",ink,raised);
+    c.text(887,32,"@amariscalc",cyan,Font::Body,155);
+    badge(c,1058,25,"v0.2.2",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters"};
     const char* shortkeys[]={"B","","","-","ZL","ZR","",""};
-    const char* marks[]={"::","++",">_","[]","::","<>","GH","K8"}; 
     for(int i=0;i<8;++i){
         int y=110+i*42; bool sel=int(active)==i;
         if(sel){c.round_rect(30,y,206,38,12,raised);c.round_rect(30,y+5,4,28,2,cyan);}
-        c.text(43,y+7,marks[i],sel?cyan:subdued,Font::Mono,27);
+        mark(c,45,y+10,i,sel?cyan:subdued);
         c.text(78,y+6,names[i],sel?ink:muted,Font::Body,(!sel&&show_shortcuts&&active==Screen::Terminal&&shortkeys[i][0])?115:148);
         if(!sel && show_shortcuts && active==Screen::Terminal && shortkeys[i][0]) {int w=c.measure(shortkeys[i],Font::Small)+14;c.round_rect(226-w,y+8,w,26,7,card);c.text(233-w,y+10,shortkeys[i],muted,Font::Small,w-9);}
     }
     c.rect(38,453,190,1,line);
     c.text(40,466,"CAPABILITIES",subdued,Font::Small,190);
-    const std::pair<const char*,unsigned> svc[]={{"SSH identity check",cyan},{"GitHub / CI runs",cyan},{"Cluster snapshots",subdued}};
+    const std::pair<const char*,unsigned> svc[]={{"SSH identity check",cyan},{"GitHub / CI runs",cyan},{"Cluster explorer",cyan}};
     for(int i=0;i<3;++i) {
         int y=493+30*i;c.round_rect(40,y+8,9,9,4,svc[i].second);
         c.text(59,y,svc[i].first,muted,Font::Small,165);
     }
-    c.text(40,588,"No stored secrets",subdued,Font::Small,190);
+    c.text(40,588,"Session-only credentials",subdued,Font::Small,195);
     c.rect(0,646,W,74,surface);c.rect(0,646,W,1,line);
 }
 void hints(Canvas& c,std::initializer_list<std::pair<std::string,std::string>> controls) {
@@ -110,20 +133,20 @@ int nav_at(int x,int y) {
 }
 int dashboard_at(int x,int y) {
     if(x>=268 && x<1256 && y>=302 && y<372) return 0;
-    for(int i=0;i<4;++i) {
-        const int left=268+(i%2)*500, top=384+(i/2)*122;
-        if(x>=left && x<left+488 && y>=top && y<top+110) return i+1;
+    for(int i=0;i<6;++i) {
+        const int left=268+(i%3)*332, top=384+(i/3)*122;
+        if(x>=left && x<left+324 && y>=top && y<top+110) return i+1;
     }
     return -1;
 }
 int dashboard_move(int current,int dx,int dy) {
-    current=std::clamp(current,0,4);
+    current=std::clamp(current,0,6);
     if(current==0) return dy>0?1:0;
-    int row=(current-1)/2,col=(current-1)%2;
-    col=std::clamp(col+dx,0,1);
+    int row=(current-1)/3,col=(current-1)%3;
+    col=std::clamp(col+dx,0,2);
     row+=dy;
     if(row<0) return 0;
-    return 1+2*std::clamp(row,0,1)+col;
+    return 1+3*std::clamp(row,0,1)+col;
 }
 void Canvas::rect(int x,int y,int w,int h,unsigned color) {
     int left=std::max(0,x), right=std::min(W,x+w), top=std::max(0,y), bottom=std::min(H,y+h);
@@ -169,7 +192,7 @@ void Canvas::text(int x,int y,const std::string& str,unsigned color,Font face,in
 }
 void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
     shell(c,Screen::Overview);
-    section(c,"Workspace","Choose a tool to start your local DevOps session");
+    section(c,"Workspace","Connections, infrastructure and delivery");
     // Readiness is initialization only, never inferred Internet or cloud connectivity.
     const std::string labels[]={"SOCKET SERVICE","HTTPS BACKEND",state.critical?"CRITICAL CONTEXT":"ACTIVE CONTEXT"};
     const std::string vals[]={state.socket_ready?"Ready":"Unavailable",state.https_ready?"Ready to check":"Unavailable",state.active_profile.empty()?"Not selected":state.active_profile};
@@ -184,28 +207,30 @@ void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
     }
     focus(c,268,302,988,70,selected==0);
     c.round_rect(284,312,51,50,10,dark);
-    c.text(291,323,"++",cyan,Font::Strong,40);
+    mark(c,291,323,1,cyan,2);
     c.text(350,310,"Network diagnostics",ink,Font::Strong,550);
     c.text(350,340,"Local IPv4, DNS, TCP and verified HTTPS",muted,Font::Small,570);
     c.text(1037,326,"Open diagnostics",cyan,Font::Small,175);c.text(1224,322,">",cyan,Font::Strong,24);
-    struct Tile {const char* title;const char* icon;const char* desc;std::string status;unsigned accent;};
+    struct Tile {const char* title;int icon;const char* desc;std::string status;unsigned accent;};
     const Tile tiles[]={
-        {"Terminal",">_","Local commands and diagnostic output","Open terminal",cyan},
-        {"Connection profiles","[]","Organize service and environment labels",std::to_string(state.profiles)+(state.profile_writable?" saved  /  Edit profiles":" saved  /  Read-only"),green},
-        {"CLI library","::","AWS, Azure, OpenShift and Kubernetes","9 offline command references",0xb2a5ff},
-        {"SSH identity","<>","Check a trusted host-key fingerprint",state.ssh_ready?"Backend ready  /  No authentication":"Backend unavailable",amber}
+        {"Terminal",2,"Commands and diagnostics","Open terminal",cyan},
+        {"Connections",3,"Profiles and environments",std::to_string(state.profiles)+(state.profile_writable?" saved profiles":" profiles / read-only"),green},
+        {"CLI library",4,"Cloud command reference","9 offline references",0xb2a5ff},
+        {"SSH identity",5,"Trusted host-key check",state.ssh_ready?"Backend ready":"Backend unavailable",amber},
+        {"GitHub",6,"Repositories and Actions","Read-only metadata",0x91b9ff},
+        {"Clusters",7,"OpenShift / Kubernetes","Projects and resources",0x73e2c3}
     };
-    for(int i=0;i<4;++i) {
-        int x=268+(i%2)*500,y=384+(i/2)*122;
-        focus(c,x,y,488,110,i+1==selected);
+    for(int i=0;i<6;++i) {
+        int x=268+(i%3)*332,y=384+(i/3)*122;
+        focus(c,x,y,324,110,i+1==selected);
         const auto& t=tiles[i];
-        c.round_rect(x+15,y+12,48,48,10,dark);
-        c.text(x+22,y+21,t.icon,t.accent,Font::Strong,37);
-        c.text(x+77,y+10,t.title,ink,Font::Strong,390);
-        c.text(x+77,y+39,t.desc,muted,Font::Small,392);
-        c.rect(x+15,y+72,456,1,line);
-        c.text(x+15,y+81,t.status,t.accent,Font::Small,430);
-        c.text(x+450,y+79,">",i+1==selected?cyan:subdued,Font::Strong,24);
+        c.round_rect(x+13,y+13,45,43,11,dark);
+        mark(c,x+17,y+17,t.icon,t.accent,2);
+        c.text(x+69,y+10,t.title,ink,Font::Strong,238);
+        c.text(x+69,y+40,t.desc,muted,Font::Small,238);
+        c.rect(x+15,y+72,294,1,line);
+        c.text(x+15,y+81,t.status,t.accent,Font::Small,277);
+        c.text(x+294,y+79,">",i+1==selected?cyan:subdued,Font::Strong,20);
     }
     hints(c,{{"D-pad","Navigate"},{ "A","Open"},{"X","GitHub"},{"Y","Clusters"},{ "Touch","Select a section"},{"+","Exit"}});
 }
@@ -331,7 +356,33 @@ void draw_cluster_live(Canvas& c,const std::string& endpoint,const LiveQuery& q,
     }else paragraph(c,285,399,930,live_message(s.phase),s.phase==LivePhase::Forbidden?amber:muted,3);
     if(s.phase==LivePhase::Loading)hints(c,{{"B","Cancel"},{"+","Exit"}});
     else if(q.projects)hints(c,{{"A","List"},{"Up/Down","Select"},{"Right","Open project"},{"Y","Next page"},{"Left","Resources"},{"B","Back"},{"+","Exit"}});
-    else hints(c,{{"A","List"},{"X","Namespace"},{"L/R","Resource"},{"Y","Next page"},{"Left","Projects"},{"B","Back"},{"+","Exit"}});
+    else hints(c,{{"A","List"},{"X","Namespace"},{"L/R","Kind"},{"Right","Details"},{"ZR","Named GET"},{"Y","Next"},{"Left","Projects"},{"B","Back"},{"+","Exit"}});
+}
+void draw_cluster_detail(Canvas& c,const LiveQuery& q,const DetailState& s,size_t offset){
+    shell(c,Screen::Cluster);
+    section(c,"Resource details","Server-generated table / named read-only request");
+    field(c,268,182,988,"RESOURCE NAME",s.name,false,Font::Mono);
+    field(c,268,263,488,"NAMESPACE",q.space,false);
+    field(c,768,263,488,"RESOURCE TYPE",access_resource(q.kind),false);
+    block(c,268,345,988,287);
+    c.text(285,358,s.phase==LivePhase::Ready?"REPORTED FIELDS":"REQUEST STATUS",muted,Font::Small,600);
+    if(s.http)c.text(1050,358,"HTTP "+std::to_string(s.http),muted,Font::Small,180);
+    if(s.phase==LivePhase::Ready){
+        for(size_t i=offset;i<s.fields.size()&&i<offset+5;++i){
+            int y=385+int(i-offset)*40;
+            c.round_rect(282,y,960,36,7,(i%2)?surface:card);
+            c.text(295,y+8,s.fields[i].label,muted,Font::Small,310);
+            const auto& v=s.fields[i].value;
+            unsigned fg=(v=="Running"||v=="Bound"||v=="Succeeded")?green:(v=="Pending"||v=="Not ready")?amber:(v=="Failed"||v=="Lost")?red:ink;
+            c.text(610,y+7,v,fg,Font::Body,615);
+        }
+        c.text(285,599,std::to_string(s.fields.size())+" fields / Server-reported, not a local health assessment",muted,Font::Small,930);
+    }else{
+        const std::string msg=s.http==404?"Object not found or named endpoint unavailable.":s.http==406?"Server does not support table output. No full-object fallback.":s.http==403?"Named GET forbidden (403) by the server.":live_message(s.phase);
+        paragraph(c,285,399,930,msg,s.phase==LivePhase::Forbidden?amber:muted,3);
+    }
+    if(s.phase==LivePhase::Loading)hints(c,{{"B","Cancel"},{"+","Exit"}});
+    else hints(c,{{"A","Refresh"},{"Up/Down","Scroll"},{"B","Resource list"},{"+","Exit"}});
 }
 void draw_cluster_access(Canvas& c,const std::string& endpoint,const AccessQuery& q,bool token,const ClusterAccessState& state){
     shell(c,Screen::Cluster);

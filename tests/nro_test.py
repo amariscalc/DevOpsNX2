@@ -6,7 +6,7 @@ from check_nro import inspect
 
 icon=b"\xff\xd8example jpeg\xff\xd9"
 nacp=bytearray(0x4000)
-for pos,s in [(0,b"DevOpsNX2"),(512,b"Alberto Antonio Mariscal Casado"),(0x3060,b"0.0.6")]:
+for pos,s in [(0,b"DevOpsNX2"),(512,b"@amariscalc"),(0x3060,b"0.0.6")]:
     nacp[pos:pos+len(s)]=s
 header=bytearray(0x80)
 header[0x10:0x14]=b"NRO0"
