@@ -19,6 +19,7 @@ struct DashboardState {
     size_t profiles=0;
     bool profile_writable=true;
     std::string active_profile, service, environment;
+    bool critical=false;
 };
 struct Entry { std::string text; unsigned color; };
 class Canvas {
@@ -38,5 +39,6 @@ void draw_catalog(Canvas&,size_t group,size_t selected);
 void draw_ssh(Canvas&,const std::string& ip,const std::string& pin,int field,const std::string& phase,const std::vector<std::string>& result,bool available,long elapsed_ms=0);
 int profile_filter_at(int x,int y);
 int profile_row_at(int x,int y);
+void draw_environments(Canvas&,const ProfileStore&,size_t selected,bool confirming,const std::string& notice);
 void draw_profiles(Canvas&,const ProfileStore&,const ProfileBrowser&,const std::string& active,const std::string& notice,bool editing,const Profile& draft,int field,bool deleting);
 }

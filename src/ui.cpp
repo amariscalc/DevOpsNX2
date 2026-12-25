@@ -2,6 +2,7 @@
 #include "font_atlas.hpp"
 #include "core.hpp"
 #include "catalog.hpp"
+#include "integrations.hpp"
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
@@ -25,6 +26,16 @@ const FaceData& font(Font f) {
     return faces[static_cast<int>(f)];
 }
 unsigned char ascii(unsigned char ch) {return ch>=32&&ch<=126?ch:'?';}
+// Convert UTF-8 Latin-1 glyphs to compact atlas indices, replace other bytes.
+std::vector<unsigned> glyph_indices(const std::string& str){
+    std::vector<unsigned> out;
+    for(size_t i=0;i<str.size();++i){
+        unsigned char ch=str[i];
+        if(ch==0xc3&&i+1<str.size()&&(unsigned char)str[i+1]>=0x80&&(unsigned char)str[i+1]<=0xbf)out.push_back(95+((unsigned char)str[++i]-0x80));
+        else out.push_back(ascii(ch)-32);
+    }
+    return out;
+}
 void block(Canvas& c,int x,int y,int w,int h,unsigned color=surface) {c.round_rect(x,y,w,h,15,line);c.round_rect(x+1,y+1,w-2,h-2,14,color);}
 void focus(Canvas& c,int x,int y,int w,int h,bool selected) {c.round_rect(x,y,w,h,12,selected?cyan:line);c.round_rect(x+(selected?2:1),y+(selected?2:1),w-(selected?4:2),h-(selected?4:2),10,selected?raised:card);}
 void badge(Canvas& c,int x,int y,const std::string& text,unsigned fg=green,unsigned fill=0x203b39) {
@@ -42,7 +53,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.1.1",ink,raised);
+    badge(c,1058,25,"v0.1.2",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH"};
@@ -139,15 +150,15 @@ void Canvas::blend(int x,int y,unsigned color,unsigned alpha) {
     pixels[y*W+x]=0xff000000u|rgb;
 }
 int Canvas::measure(const std::string& str,Font face) const {
-    int w=0;const auto& f=font(face);for(unsigned char ch:str)w+=f.glyphs[ascii(ch)-32].advance;return w;
+    int w=0;const auto& f=font(face);for(unsigned idx:glyph_indices(str))w+=f.glyphs[idx].advance;return w;
 }
 void Canvas::text(int x,int y,const std::string& str,unsigned color,Font face,int width) {
     if(width<=0)return;
     const auto& f=font(face); std::string s=str;
-    if(measure(s,face)>width){while(!s.empty()&&measure(s+"...",face)>width)s.pop_back();if(measure("...",face)>width)return;s+="...";}
+    if(measure(s,face)>width){while(!s.empty()&&measure(s+"...",face)>width){bool cont=(static_cast<unsigned char>(s.back())&0xc0)==0x80;s.pop_back();if(cont&&!s.empty()&&static_cast<unsigned char>(s.back())==0xc3)s.pop_back();}if(measure("...",face)>width)return;s+="...";}
     const int limit=x+width;
-    for(unsigned char ch:s){
-        const auto& g=f.glyphs[ascii(ch)-32]; size_t p=0;
+    for(unsigned idx:glyph_indices(s)){
+        const auto& g=f.glyphs[idx]; size_t p=0;
         for(size_t j=g.offset;j<g.offset+g.length;++j){
             unsigned packed=f.data[j],alpha=(packed>>4)*17,count=(packed&15)+1;
             if(alpha&&g.w)for(unsigned i=0;i<count;++i){int px=x+g.dx+int((p+i)%g.w);if(px<limit)blend(px,y+g.dy+int((p+i)/g.w),color,alpha);}
@@ -160,14 +171,14 @@ void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
     shell(c,Screen::Overview);
     section(c,"Workspace","Choose a tool to start your local DevOps session");
     // Readiness is initialization only, never inferred Internet or cloud connectivity.
-    const std::string labels[]={"SOCKET SERVICE","HTTPS BACKEND","ACTIVE CONTEXT"};
+    const std::string labels[]={"SOCKET SERVICE","HTTPS BACKEND",state.critical?"CRITICAL CONTEXT":"ACTIVE CONTEXT"};
     const std::string vals[]={state.socket_ready?"Ready":"Unavailable",state.https_ready?"Ready to check":"Unavailable",state.active_profile.empty()?"Not selected":state.active_profile};
     const std::string details[]={"Connectivity not tested","TLS trust not tested",state.active_profile.empty()?"Local profiles only":state.service+" / "+state.environment};
     for(int i=0;i<3;++i) {
         int x=268+i*332;
         block(c,x,182,324,103);
         c.text(x+16,194,labels[i],muted,Font::Small,294);
-        const unsigned color=i==0?(state.socket_ready?green:red):i==1?(state.https_ready?green:red):ink;
+        const unsigned color=i==0?(state.socket_ready?green:red):i==1?(state.https_ready?green:red):state.critical?red:ink;
         c.text(x+16,219,vals[i],color,Font::Strong,294);
         c.text(x+16,251,details[i],muted,Font::Small,294);
     }
@@ -337,6 +348,9 @@ void draw_ssh(Canvas& c,const std::string& ip,const std::string& pin,int field_i
 namespace {
 struct ProviderStyle { const char* mark; unsigned tint,fill; };
 ProviderStyle provider_style(const std::string& service) {
+    if(service=="GitHub") return {"GH",0xe7edf5,0x293d53};
+    if(service=="GitHub Actions") return {"CI",0xb2a5ff,0x332c51};
+    if(service=="Chromium NX2") return {"WEB",0x58e6b0,0x203b39};
     if(service=="AWS") return {"AWS",0xffc477,0x3c3024};
     if(service=="Azure") return {"AZ",0x79c6ff,0x243b51};
     if(service=="OpenShift") return {"OC",0xffa4a8,0x412b37};
@@ -351,9 +365,8 @@ void service_mark(Canvas& c,int x,int y,const std::string& name,int size=46) {
 }
 }
 int profile_filter_at(int x,int y) {
-    if(y<182||y>=230||x<268) return -1;
-    const int slot=(x-268)/166;
-    return slot<6&&(x-268)%166<158?slot:-1;
+    if(y<182||y>=230)return -1;
+    return x>=268&&x<756?0:x>=768&&x<1256?1:-1;
 }
 int profile_row_at(int x,int y) {
     if(x<283||x>=773||y<269||y>=581) return -1;
@@ -362,15 +375,9 @@ int profile_row_at(int x,int y) {
 }
 void draw_profiles(Canvas& c,const ProfileStore& store,const ProfileBrowser& browser,const std::string& active,const std::string& notice,bool editing,const Profile& draft,int field_idx,bool deleting) {
     shell(c,Screen::Profiles);section(c,"Connection profiles","Filter service contexts and manage local environments");
-    for(size_t i=0;i<=services.size();++i) {
-        const int x=268+int(i)*166;
-        const bool current=i==browser.filter();
-        focus(c,x,182,158,48,current);
-        const std::string name=i==0?"All services":services[i-1];
-        const unsigned tint=i==0?muted:provider_style(name).tint;
-        c.round_rect(x+11,202,9,9,4,tint);
-        c.text(x+29,194,name,current?ink:muted,Font::Small,124);
-    }
+    focus(c,268,182,488,48,false);focus(c,768,182,488,48,false);
+    c.text(283,195,"L/R  Service: "+(browser.filter()?services[browser.filter()-1]:"All services"),ink,Font::Small,458);
+    c.text(783,195,"Left/Right  Environment: "+(browser.environment_filter().empty()?"All":store.environment_name(browser.environment_filter())),ink,Font::Small,458);
     block(c,268,244,520,388);block(c,800,244,456,388);
     const auto& items=store.items();
     const auto list=browser.visible(store);
@@ -381,7 +388,7 @@ void draw_profiles(Canvas& c,const ProfileStore& store,const ProfileBrowser& bro
         focus(c,283,y,490,68,pos==browser.cursor());
         service_mark(c,295,y+11,p.service);
         c.text(354,y+8,p.name,ink,Font::Strong,390);
-        c.text(354,y+36,p.service+" / "+p.environment,muted,Font::Small,300);
+        c.text(354,y+36,p.service+" / "+store.environment_name(p.environment),store.environment(p.environment)?store.environment(p.environment)->color:muted,Font::Small,300);
         if(p.name==active) {
             c.round_rect(682,y+37,76,23,11,0x203b39);
             c.text(694,y+38,"Active",green,Font::Small,61);
@@ -396,28 +403,65 @@ void draw_profiles(Canvas& c,const ProfileStore& store,const ProfileBrowser& bro
     if(!store.writable()) badge(c,662,585,"Read-only",amber,0x392f21);
     c.text(820,257,editing?"Profile editor":deleting?"Confirm deletion":"Context details",ink,Font::Strong,410);
     if(editing) {
-        field(c,816,296,424,"Name",draft.name.empty()?"Enter a label":draft.name,field_idx==0);
-        field(c,816,374,424,"Service",draft.service,field_idx==1);
-        field(c,816,452,424,"Environment",draft.environment,field_idx==2);
-        c.text(820,537,"Local metadata only. Never enter secrets.",muted,Font::Small,414);
+        const std::string names[]={"Name","Service","Environment","Host (optional)","Port / protocol"};
+        const std::string vals[]={draft.name.empty()?"Enter a label":draft.name,draft.service,store.environment_name(draft.environment),draft.host.empty()?"Not configured":draft.host,std::to_string(draft.port?draft.port:default_port(draft.service))+" / "+(draft.service=="SSH"?"SSH":"HTTPS")};
+        for(int i=0;i<5;++i){
+            const int y=290+i*55;focus(c,816,y,424,51,i==field_idx);
+            c.text(827,y+2,names[i],muted,Font::Small,400);
+            c.text(827,y+23,vals[i],ink,Font::Body,400);
+        }
+        c.text(820,568,"Metadata only. No credentials or connection.",muted,Font::Small,414);
     } else if(selected) {
         const auto& p=items[*selected];const auto style=provider_style(p.service);
         service_mark(c,818,299,p.service,58);
         c.text(890,300,p.service,style.tint,Font::Strong,338);
-        c.text(890,332,p.environment,muted,Font::Small,338);
+        c.text(890,332,store.environment_name(p.environment),store.environment(p.environment)?store.environment(p.environment)->color:muted,Font::Small,338);
         c.text(820,378,p.name,ink,Font::Heading,416);
         badge(c,820,427,p.name==active?"Active context":"Not selected",p.name==active?green:muted,p.name==active?0x203b39:dark);
         if(deleting) {
             c.round_rect(816,477,424,79,10,0x422a32);
             c.text(830,490,"Delete this local profile?",red,Font::Body,395);
             c.text(830,521,"A Confirm / B Cancel",ink,Font::Small,395);
-        } else paragraph(c,820,478,416,"Select this context to personalize the CLI library. No session is opened.");
+        } else {
+            const auto* env=store.environment(p.environment);
+            if(env&&env->critical)c.text(1028,432,"CRITICAL",red,Font::Small,180);
+            c.text(820,476,p.host.empty()?"Host not configured":p.host+":"+std::to_string(p.port?p.port:default_port(p.service)),ink,Font::Body,414);
+            c.text(820,510,p.service=="SSH"?"SSH / metadata only":"HTTPS / metadata only",muted,Font::Small,414);
+            const auto* integration=integration_for_service(p.service);
+            c.text(820,544,integration&&!integration->available?"Planned adapter / not connected":"No connection established.",muted,Font::Small,414);
+        }
     } else {
         paragraph(c,820,303,416,"Choose a profile to inspect its service and environment.");
     }
     if(!notice.empty()) c.text(820,586,notice,muted,Font::Small,410);
     if(editing)hints(c,{{"Up/Down","Field"},{"A","Edit / cycle"},{"L/R","Change"},{"Y","Save"},{"B","Cancel"},{"+","Exit"}});
     else if(deleting)hints(c,{{"A","Confirm deletion"},{"B","Cancel"},{"+","Exit"}});
-    else hints(c,{{"L/R","Filter"},{"Up/Down","Select"},{"A","Activate"},{"X","New"},{"Y","Edit"},{"ZR","Delete"},{"B","Back"},{"+","Exit"}});
+    else hints(c,{{"L/R","Service"},{"Left/Right","Environment"},{"ZL","Categories"},{"A","Activate"},{"X","New"},{"Y","Edit"},{"ZR","Delete"},{"B","Back"}});
 }
+void draw_environments(Canvas& c,const ProfileStore& store,size_t selected,bool confirming,const std::string& notice){
+    shell(c,Screen::Profiles);
+    section(c,"Environments","Manage persistent categories and critical contexts");
+    block(c,268,182,588,450);block(c,868,182,388,450);
+    const auto& envs=store.environments();const size_t top=selected/5*5;
+    c.text(287,193,"Saved categories",ink,Font::Strong,545);
+    for(size_t i=top;i<envs.size()&&i<top+5;++i){
+        const auto& e=envs[i];int y=234+int(i-top)*72;focus(c,284,y,556,63,i==selected);
+        c.round_rect(299,y+12,12,39,5,e.color);
+        c.text(325,y+5,e.name,ink,Font::Body,495);
+        c.text(325,y+33,std::to_string(store.count_environment(e.id))+" profiles"+(e.critical?"  /  Critical":""),e.color,Font::Small,470);
+    }
+    c.text(288,601,std::to_string(envs.size())+" categories",muted,Font::Small,520);
+    if(selected<envs.size()){
+        const auto& e=envs[selected];
+        c.text(886,195,confirming?"Confirm deletion":"Category details",ink,Font::Strong,356);
+        paragraph(c,886,238,350,e.name,ink,2);
+        badge(c,886,315,e.critical?"Critical context":"Standard context",e.critical?red:green,e.critical?0x422a32:0x203b39);
+        c.text(886,365,std::to_string(store.count_environment(e.id))+" assigned profiles",muted,Font::Body,350);
+        paragraph(c,886,407,350,confirming?"Delete this unused category? A confirms, B cancels.":selected<3?"Built-in category. Rename and recolor without losing assignments.":"Custom category. Move assigned profiles before deletion.");
+    }
+    if(!notice.empty())paragraph(c,886,548,350,notice,amber,2);
+    if(confirming)hints(c,{{"A","Confirm"},{"B","Cancel"},{"+","Exit"}});
+    else hints(c,{{"Up/Down","Select"},{"X","New"},{"Y","Rename"},{"L/R","Color"},{"A","Critical"},{"ZR","Delete"},{"B","Back"}});
+}
+
 }

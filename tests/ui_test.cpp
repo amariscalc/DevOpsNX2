@@ -43,11 +43,11 @@ int main() {
     palette.search("oc ");draw_command_palette(c,palette);
     palette.search("no match");draw_command_palette(c,palette);
     palette.remember("net");palette.open(7);draw_command_palette(c,palette);
-    ProfileStore profiles; Profile draft{"Example","AWS","Lab"};
+    ProfileStore profiles; Profile draft{"Example","AWS","dev"};
     std::string notice; assert(profiles.upsert(0,draft,notice));
-    assert(profile_filter_at(268,182)==0 && profile_filter_at(434,229)==1);
-    assert(profile_filter_at(426,182)==-1 && profile_filter_at(1256,182)==-1);
-    assert(profile_filter_at(1098,182)==5 && profile_filter_at(268,230)==-1);
+    assert(profile_filter_at(268,182)==0 && profile_filter_at(768,229)==1);
+    assert(profile_filter_at(756,182)==-1 && profile_filter_at(1256,182)==-1);
+    assert(profile_filter_at(1098,182)==1 && profile_filter_at(268,230)==-1);
     assert(profile_row_at(283,269)==0 && profile_row_at(772,337)==-1);
     assert(profile_row_at(283,347)==1 && profile_row_at(283,503)==3);
     assert(profile_row_at(773,269)==-1 && profile_row_at(283,581)==-1);
@@ -57,6 +57,7 @@ int main() {
     draw_profiles(c,profiles,browser,"Example","",false,draft,0,true);
     browser.set_filter(3);
     draw_profiles(c,profiles,browser,"Example","",false,draft,0,false);
+    draw_environments(c,profiles,0,false,"");
     draw_catalog(c,0,0);
     draw_ssh(c,"192.168.10.20","SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",2,"HANDSHAKE FAILED",{"Fixture"},true,8000);
     std::cout<<"UI rendering and navigation checks passed\n";

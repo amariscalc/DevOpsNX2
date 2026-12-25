@@ -13,7 +13,7 @@ with out.open("w") as f:
         font=ImageFont.truetype(str(root/file),size)
         ascent,_=font.getmetrics()
         data=bytearray(); glyphs=[]
-        for code in range(32,127):
+        for code in list(range(32,127))+list(range(192,256)):
             ch=chr(code); l,t,r,b=font.getbbox(ch,anchor="ls")
             w,h=r-l,b-t
             start=len(data)

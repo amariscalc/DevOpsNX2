@@ -72,7 +72,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.1.1",green);
+    add("DevOpsNX2 0.1.2",green);
     add("Native Switch 2 terminal / diagnostic preview");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -103,7 +103,8 @@ int main() {
     std::string notice,active;
     profiles.load(profile_path,notice);
     if(!notice.empty()) add(notice,muted);
-    bool profile_screen=false,editing=false,deleting=false,catalog_screen=false;
+    bool profile_screen=false,editing=false,deleting=false,catalog_screen=false,environment_screen=false,environment_delete=false;
+    size_t environment_selected=0;
     size_t catalog_group=0,catalog_selected=0;
     auto open_catalog=[&]() {
         if(probe.active()) { add("Cancel or finish HTTPS before opening the catalog.",muted); return; }
@@ -123,15 +124,19 @@ int main() {
     auto open_profiles=[&]() {
         if(probe.active()) { add("Cancel or finish HTTPS before opening profiles.",muted); return; }
         return_home=dashboard_screen; dashboard_screen=false;
-        profile_screen=true; editing=false; deleting=false; profile_browser.clamp(profiles);
+        profile_screen=true; editing=false; deleting=false; environment_screen=false; environment_delete=false; profile_browser.clamp(profiles);
     };
     auto cycle=[&](int direction) {
-        if(field==0) return;
-        const auto& values=field==1?services:environments;
-        auto& current=field==1?draft.service:draft.environment;
-        auto it=std::find(values.begin(),values.end(),current);
-        size_t index=it==values.end()?0:size_t(it-values.begin());
-        current=values[(index+values.size()+(direction>0?1:values.size()-1))%values.size()];
+        if(field==1){
+            auto it=std::find(services.begin(),services.end(),draft.service);
+            size_t index=it==services.end()?0:size_t(it-services.begin());
+            draft.service=services[(index+services.size()+(direction>0?1:services.size()-1))%services.size()];
+            draft.port=0;
+        }else if(field==2){
+            const auto& envs=profiles.environments();size_t index=0;
+            for(size_t i=0;i<envs.size();++i)if(envs[i].id==draft.environment)index=i;
+            draft.environment=envs[(index+envs.size()+(direction>0?1:envs.size()-1))%envs.size()].id;
+        }
     };
     auto open_diagnostics=[&]() {
         return_home=dashboard_screen; dashboard_screen=false; diagnostics_screen=true;
@@ -172,10 +177,18 @@ int main() {
             state.ssh_ready=ssh_available; state.profiles=profiles.items().size();
             state.profile_writable=profiles.writable();
             for(const auto& p:profiles.items()) if(p.name==active) {
-                state.active_profile=p.name; state.service=p.service; state.environment=p.environment;
+                state.active_profile=p.name; state.service=p.service; state.environment=profiles.environment_name(p.environment);
+                const auto* env=profiles.environment(p.environment);state.critical=env&&env->critical;
             }
             draw_dashboard(canvas,dashboard_selected,state);
-        } else draw_terminal(canvas,selected,probe.active()?probe.phase():(network?"SOCKET READY":"OFFLINE"),loglines,scroll,active.empty()?"":"PROFILE: "+active);
+        } else {
+            std::string context=active.empty()?"":"PROFILE: "+active;
+            for(const auto& p:profiles.items())if(p.name==active){
+                const auto* env=profiles.environment(p.environment);
+                if(env&&env->critical)context="CRITICAL / "+context;
+            }
+            draw_terminal(canvas,selected,probe.active()?probe.phase():(network?"SOCKET READY":"OFFLINE"),loglines,scroll,context);
+        }
     };
     auto open_tool=[&](int tool) {
         if(tool==0) open_diagnostics();
@@ -193,15 +206,15 @@ int main() {
                 int x=int(e.tfinger.x*W),y=int(e.tfinger.y*H);
                 touch_nav=nav_at(x,y);
                 touch_card=dashboard_screen?dashboard_at(x,y):-1;
-                touch_filter=profile_screen&&!editing&&!deleting?profile_filter_at(x,y):-1;
-                touch_row=profile_screen&&!editing&&!deleting?profile_row_at(x,y):-1;
+                touch_filter=profile_screen&&!editing&&!deleting&&!environment_screen?profile_filter_at(x,y):-1;
+                touch_row=profile_screen&&!editing&&!deleting&&!environment_screen?profile_row_at(x,y):-1;
             }
         }
         padUpdate(&pad); auto buttons=padGetButtonsDown(&pad);
         if(buttons&HidNpadButton_Plus) break;
         if(!running) break;
         const int current=dashboard_screen?0:diagnostics_screen?1:profile_screen?3:catalog_screen?4:ssh_screen?5:2;
-        if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !probe.active() && !ssh.active()) {
+        if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !environment_screen && !probe.active() && !ssh.active()) {
             if(ssh_screen) { ssh_ip.clear(); ssh_pin.clear(); ssh_result.clear(); ssh.clear_result(); }
             profile_screen=catalog_screen=ssh_screen=diagnostics_screen=palette_screen=false;
             if(touch_nav==0) dashboard_screen=true;
@@ -272,6 +285,46 @@ int main() {
             present(); SDL_Delay(16); continue;
         }
         if(profile_screen) {
+            if(environment_screen){
+                const auto count=profiles.environments().size();
+                if(environment_delete){
+                    if(buttons&HidNpadButton_B)environment_delete=false;
+                    else if(buttons&HidNpadButton_A){
+                        auto next=profiles;
+                        if(next.erase_environment(environment_selected,notice)&&save_profiles(next)){
+                            environment_selected=std::min(environment_selected,profiles.environments().size()-1);
+                            profile_browser.clamp(profiles);
+                        }
+                        environment_delete=false;
+                    }
+                }else if(buttons&HidNpadButton_B){environment_screen=false;notice.clear();}
+                else{
+                    if(buttons&HidNpadButton_Up)environment_selected=(environment_selected+count-1)%count;
+                    if(buttons&HidNpadButton_Down)environment_selected=(environment_selected+1)%count;
+                    const auto e=profiles.environments()[environment_selected];auto next=profiles;
+                    if(buttons&HidNpadButton_X){
+                        std::string name;
+                        if(profiles.writable()&&keyboard(name,"New environment name (no secrets)",48)&&next.add_environment(name,notice)&&save_profiles(next))environment_selected=profiles.environments().size()-1;
+                    }else if(buttons&HidNpadButton_Y){
+                        std::string name;
+                        if(profiles.writable()&&keyboard(name,"Rename category (no secrets)",48)&&next.update_environment(environment_selected,name,e.color,e.critical,notice))save_profiles(next);
+                    }else if(buttons&HidNpadButton_ZR){
+                        if(!profiles.writable()||environment_selected<3)notice="Built-in or read-only category.";
+                        else if(profiles.count_environment(e.id))notice="Move assigned profiles first.";
+                        else environment_delete=true;
+                    }else if(buttons&HidNpadButton_A){
+                        if(next.update_environment(environment_selected,e.name,e.color,!e.critical,notice))save_profiles(next);
+                    }else if(buttons&(HidNpadButton_L|HidNpadButton_R)){
+                        const auto& colors=environment_colors();auto it=std::find(colors.begin(),colors.end(),e.color);
+                        size_t n=it==colors.end()?0:size_t(it-colors.begin());
+                        n=(n+colors.size()+(buttons&HidNpadButton_R?1:colors.size()-1))%colors.size();
+                        if(next.update_environment(environment_selected,e.name,colors[n],e.critical,notice))save_profiles(next);
+                    }
+                }
+                if(environment_screen)draw_environments(canvas,profiles,environment_selected,environment_delete,notice);
+                else draw_profiles(canvas,profiles,profile_browser,active,notice,false,{},0,false);
+                present();SDL_Delay(16);continue;
+            }
             if(editing) {
                 if(buttons&HidNpadButton_B) { editing=false; notice="Edit cancelled."; }
                 else if(buttons&HidNpadButton_Y) {
@@ -281,13 +334,20 @@ int main() {
                         if(save_profiles(next)) { if(!old.empty()&&active==old) active=draft.name; profile_browser.select_index(profiles,edit_index); editing=false; }
                     }
                 } else {
-                    if(buttons&HidNpadButton_Up) field=(field+2)%3;
-                    if(buttons&HidNpadButton_Down) field=(field+1)%3;
+                    if(buttons&HidNpadButton_Up) field=(field+4)%5;
+                    if(buttons&HidNpadButton_Down) field=(field+1)%5;
                     if(buttons&HidNpadButton_L) cycle(-1);
                     if(buttons&HidNpadButton_R) cycle(1);
                     if(buttons&HidNpadButton_A) {
                         if(field==0) { std::string name; if(keyboard(name,"Profile label (no secrets)",32)) draft.name=name; }
-                        else cycle(1);
+                        else if(field==3){std::string value;if(keyboard(value,"Hostname only, no credentials",253))draft.host=value;}
+                        else if(field==4){
+                            std::string value;if(keyboard(value,"Port (0 = default)",5)){
+                                unsigned port=0;bool valid=!value.empty()&&value.size()<=5;
+                                for(char ch:value){if(ch<'0'||ch>'9'){valid=false;break;}port=port*10+unsigned(ch-'0');}
+                                if(valid&&port<=65535)draft.port=port;else notice="Invalid port.";
+                            }
+                        }else cycle(1);
                     }
                 }
             } else if(deleting) {
@@ -306,17 +366,20 @@ int main() {
             } else if(buttons&HidNpadButton_B || buttons&HidNpadButton_Minus) { profile_screen=false; dashboard_screen=return_home; }
             else {
                 const auto count=profiles.items().size();
-                if(touch_filter>=0) { profile_browser.set_filter(size_t(touch_filter)); buttons=0; }
+                if(touch_filter>=0) { if(touch_filter==0)profile_browser.cycle_filter(1);else profile_browser.cycle_environment(profiles,1);buttons=0; }
                 else if(touch_row>=0) { profile_browser.select_row(profiles,profile_browser.page_start()+size_t(touch_row)); buttons=0; }
                 if(buttons&HidNpadButton_L) profile_browser.cycle_filter(-1);
                 if(buttons&HidNpadButton_R) profile_browser.cycle_filter(1);
+                if(buttons&HidNpadButton_Left)profile_browser.cycle_environment(profiles,-1);
+                if(buttons&HidNpadButton_Right)profile_browser.cycle_environment(profiles,1);
                 if(buttons&HidNpadButton_Up) profile_browser.move(profiles,-1);
                 if(buttons&HidNpadButton_Down) profile_browser.move(profiles,1);
                 const auto profile_selected=profile_browser.selected(profiles);
-                if(buttons&HidNpadButton_X) {
+                if(buttons&HidNpadButton_ZL){environment_screen=true;environment_delete=false;environment_selected=0;notice.clear();}
+                else if(buttons&HidNpadButton_X) {
                     if(!profiles.writable()) notice="Profile file is read-only.";
                     else if(count>=ProfileStore::limit) notice="Profile limit reached.";
-                    else { edit_index=count; draft={"",services[profile_browser.filter()?profile_browser.filter()-1:0],environments[0]}; field=0; editing=true; notice.clear(); }
+                    else { edit_index=count; draft={"",services[profile_browser.filter()?profile_browser.filter()-1:0],profile_browser.environment_filter().empty()?"dev":profile_browser.environment_filter()}; field=0; editing=true; notice.clear(); }
                 } else if(profile_selected && (buttons&HidNpadButton_Y)) {
                     if(profiles.writable()) { edit_index=*profile_selected; draft=profiles.items()[*profile_selected]; field=0; editing=true; notice.clear(); }
                     else notice="Profile file is read-only.";
@@ -327,7 +390,8 @@ int main() {
                     add("Profile context selected (local only).",green); profile_screen=false; dashboard_screen=return_home;
                 }
             }
-            if(profile_screen) draw_profiles(canvas,profiles,profile_browser,active,notice,editing,draft,field,deleting);
+            if(environment_screen)draw_environments(canvas,profiles,environment_selected,environment_delete,notice);
+            else if(profile_screen) draw_profiles(canvas,profiles,profile_browser,active,notice,editing,draft,field,deleting);
             else draw_base();
             present(); SDL_Delay(16); continue;
         }

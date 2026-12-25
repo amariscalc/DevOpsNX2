@@ -12,13 +12,15 @@ bool save(const Canvas& canvas,const std::string& path) {
 int main(int argc,char** argv) {
     if(argc!=2) return 1;
     std::string base=argv[1],error; Canvas c; ProfileStore profiles;
-    profiles.upsert(0,{"Demo cloud","AWS","Lab"},error);
-    profiles.upsert(1,{"Demo cluster","OpenShift","Development"},error);
-    profiles.upsert(2,{"Demo terminal","SSH","Test"},error);
-    profiles.upsert(3,{"Demo app","Azure","Staging"},error);
-    profiles.upsert(4,{"Demo AWS test","AWS","Test"},error);
-    profiles.upsert(5,{"Demo Kubernetes","Kubernetes","Lab"},error);
-    DashboardState state{true,true,true,6,true,"Demo cloud","AWS","Lab"};
+    profiles.upsert(0,{"Demo cloud","AWS","dev","aws.example.invalid",443},error);
+    profiles.upsert(1,{"Demo cluster","OpenShift","prod","cluster.example.invalid",6443},error);
+    profiles.upsert(2,{"Demo terminal","SSH","dev"},error);
+    profiles.upsert(3,{"Demo app","Azure","pre"},error);
+    profiles.upsert(4,{"Demo AWS test","AWS","dev"},error);
+    profiles.upsert(5,{"Demo Kubernetes","Kubernetes","dev"},error);
+    profiles.add_environment("Integración QA",error);
+    profiles.upsert(6,{"Demo source","GitHub Actions",profiles.environments().back().id,"github.example.invalid",443},error);
+    DashboardState state{true,true,true,7,true,"Demo cloud","AWS","Certification/Development"};
     draw_dashboard(c,0,state);
     if(!save(c,base+"/dashboard.ppm")) return 1;
     DashboardState first_run{};
@@ -34,7 +36,7 @@ int main(int argc,char** argv) {
     diag=DiagnosticSnapshot{};diag.state=CheckState::Failed;diag.dns_ms=26;diag.tcp_ms=58;diag.total_ms=168;diag.curl_code=60;diag.phase="Failed";diag.message="Illustrative desktop result. Certificate validation failed.";
     draw_diagnostics(c,true,true,"Local IPv4: 192.0.2.10",diag);
     if(!save(c,base+"/diagnostics-failure.ppm")) return 1;
-    std::deque<Entry> log{{"DevOpsNX2 0.1.1",green},{"Native Switch 2 terminal / diagnostic preview",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.1.2",green},{"Native Switch 2 terminal / diagnostic preview",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;
@@ -53,13 +55,18 @@ int main(int argc,char** argv) {
     ProfileBrowser browser; browser.select_index(profiles,1);
     draw_profiles(c,profiles,browser,"Demo cloud","",false,{},0,false);
     if(!save(c,base+"/profiles.ppm")) return 1;
-    draw_profiles(c,profiles,browser,"Demo cloud","",true,{"Demo cluster","OpenShift","Development"},2,false);
+    draw_profiles(c,profiles,browser,"Demo cloud","",true,{"Demo cluster","OpenShift","prod","cluster.example.invalid",6443},3,false);
     if(!save(c,base+"/profile-editor.ppm")) return 1;
     browser.set_filter(2);
     draw_profiles(c,profiles,browser,"Demo cloud","",false,{},0,false);
     if(!save(c,base+"/profiles-aws.ppm")) return 1;
     draw_profiles(c,profiles,browser,"Demo cloud","",false,{},0,true);
     if(!save(c,base+"/profile-delete.ppm")) return 1;
+    draw_environments(c,profiles,3,false,"");
+    if(!save(c,base+"/environments.ppm")) return 1;
+    browser.set_filter(0);browser.set_environment(profiles,"prod");
+    draw_profiles(c,profiles,browser,"Demo cluster","",false,{},0,false);
+    if(!save(c,base+"/profiles-production.ppm")) return 1;
     draw_ssh(c,"192.168.10.20","SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",2,"PREVIEW",
         {"Fictional example. Obtain the actual fingerprint independently.","No connection made in this desktop render."},true);
     if(!save(c,base+"/ssh-check.ppm")) return 1;

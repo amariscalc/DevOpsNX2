@@ -1,6 +1,6 @@
 # DevOpsNX2
 
-**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.1.1 source preview
+**Native DevOps diagnostic terminal for Nintendo Switch 2 homebrew** · v0.1.2 source preview
 
 DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. This release establishes the UI, local command dispatcher, network diagnostics and future cloud-provider boundaries. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
@@ -44,7 +44,23 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | --- | --- |
 | <img src="docs/screenshots/catalog-aws.png" width="640" alt="Offline AWS CLI command reference with illustrative output"> | <img src="docs/screenshots/catalog-openshift.png" width="640" alt="Offline OpenShift CLI command reference"> |
 
-## New in 0.1.1 — terminal command palette
+## New in 0.1.2 — connection and environment manager
+
+- Three persistent default categories: Certification/Development, Preproduction and Production. Create up to 64 categories in total; custom names support printable ASCII and Latin-1 accented letters (including Spanish).
+- Stable category IDs preserve assignments on rename. Choose a color, toggle critical status (Production always remains critical), and delete unused custom categories after confirmation. Built-in categories are retained.
+- Independent provider and environment filters; the selected profile retains its original storage index even after filtering.
+- Optional host and port metadata per profile. SSH defaults to port 22, other service types to HTTPS/443. Hostnames/IPv4 only: no URL userinfo, paths or query strings. No requests are issued to configured hosts.
+- Profiles for GitHub, GitHub Actions and Chromium NX2 can be created as metadata. An integration descriptor registry distinguishes those planned adapters from active capabilities; no GitHub API calls, workflow mutations, or browser launch are implemented.
+- Backward-compatible migration: legacy Lab/Development/Test map to Certification/Development, Staging to Preproduction, Production to Production. The old file is not overwritten until a successful explicit save.
+- Expanded UTF-8 Latin-1 glyph atlas and native category screen; local test coverage for persistence, migration, filtering, stable IDs, deletion protection and host validation.
+
+### Categories and connection screenshots
+
+| Category manager | Production filter |
+| --- | --- |
+| <img src="docs/screenshots/environments.png" width="640" alt="Persistent environment categories, including a custom accented name"> | <img src="docs/screenshots/profiles-production.png" width="640" alt="Production filter and critical connection metadata"> |
+
+## Changes in 0.1.1 — terminal command palette
 
 - Native command palette accessible with D-pad Right from the terminal, and a recent-command view with D-pad Left. Both are disabled while HTTPS is running.
 - Eight groups: All, Local, SSH, AWS, Azure, OpenShift, Kubernetes and Recent. L/R cycles groups, Up/Down selects and A uses the selected command.
@@ -168,7 +184,7 @@ Linux or WSL2, Docker, and a working local `ounce-devkit` image are required. Th
 ```bash
 git clone https://github.com/amariscalc/DevOpsNX2.git
 cd DevOpsNX2
-bash switch2.sh 2>&1 | tee build-011.log
+bash switch2.sh 2>&1 | tee build-012.log
 ```
 
 The script installs `switch-libssh2` when needed. If the optional portlib is incompatible with your SDK, build without SSH using `ENABLE_SSH=0 bash switch2.sh`. Other features remain available.
@@ -285,15 +301,22 @@ Open the Connection profiles card on the dashboard or press Minus in the termina
 | Input | Profile list | Editor |
 | --- | --- | --- |
 | Up / Down | Select profile | Select field |
-| A | Activate local context | Edit name or cycle field |
+| A | Activate local context | Edit name, host, port or cycle selection |
 | X | New profile | — |
 | Y | Edit selected profile | Save |
 | L / R | Filter by service | Cycle service or environment |
+| Left / Right | Filter by environment | — |
+| ZL | Open environment manager | — |
 | ZR | Request deletion (A confirms) | — |
 | B | Back/cancel deletion | Cancel edit |
-| Tap filter or row (experimental) | Select only; A activates | Disabled |
+| Tap filter or row (experimental) | Cycle filter or select row; A activates | Disabled |
 
-The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv`. It stores only the name, service and environment. The active profile and provider filter last for the current session; stored profiles can be loaded on the next launch. Names are restricted to 32 ASCII letters, digits, spaces, underscores and hyphens. Do not use secrets or sensitive internal labels. A save is attempted via a temporary file and rename; filesystem behavior on Switch 2 still requires validation. A failed save does not commit the edit in memory. An invalid existing file is kept unchanged and the manager becomes read-only.
+### Environment manager
+
+Press ZL in the connection profile list. Up/Down selects a category; X creates, Y renames, L/R cycles color, A toggles critical status, ZR requests deletion of an unused custom category, B returns. Production remains critical. Reassign profiles in the profile editor before deleting their category.
+
+The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores categories and local profile names, service, category ID, optional host and port. Active profile and filters are session-only. No credentials are accepted or required. Host metadata must not contain secrets or URLs. Profile labels remain 32 ASCII letters/digits/spaces/underscores/hyphens; category names are up to 48 UTF-8 bytes with Latin-1 letters supported. The first successful explicit save upgrades a legacy format 1 file. A temporary file and rename are used; failed saves leave the active in-memory store unchanged, and an invalid existing file is kept read-only. Physical microSD behavior needs validation.
+
 
 ## Architecture
 
@@ -307,7 +330,8 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv`. It stores only the na
 - `src/ssh_probe.cpp`: manual SSH handshake and strict host-key verification.
 - `src/profiles.cpp`: local validated profile storage and independently testable filtered profile navigation.
 - `src/ui.cpp`: shared 1280 × 720 framebuffer drawing.
-- `src/font_atlas.hpp`: embedded antialiased ASCII fonts; see `FONT-LICENSE.txt`.
+- `src/integrations.hpp`: metadata-only extension registry for GitHub API, GitHub Actions and external Chromium NX2 handoff.
+- `src/font_atlas.hpp`: embedded antialiased ASCII and accented Latin-1 fonts; see `FONT-LICENSE.txt`.
 - `tools/make_fonts.py`: reproducible font atlas generator (optional; Python Pillow and DejaVu fonts required).
 
 ## Roadmap
@@ -315,7 +339,9 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv`. It stores only the na
 1. Validate rendering, keyboard, TLS trust and normal exit on physical Switch 2.
 2. Validate asynchronous curl support and local profile persistence on hardware.
 3. Validate the SSH identity check on hardware; desktop loopback integration is complete.
-4. Evaluate authenticated read-only OpenShift/Kubernetes, AWS and Azure integrations using official APIs and temporary credentials.
+4. Design GitHub authentication and read-only repository API adapter, then GitHub Actions read-only workflow/run adapter.
+5. Evaluate Chromium NX2 compatibility and a separate browser handoff; do not assume an embeddable engine or supported launcher.
+6. Evaluate authenticated read-only OpenShift/Kubernetes, AWS and Azure integrations using official APIs and temporary credentials.
 
 Future integrations must validate TLS, verify identities, follow least-privilege policies and avoid persistent plaintext credentials. Use only systems for which you have permission.
 
@@ -325,7 +351,7 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 24 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. Recreate the eighteen README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
+The 24 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. Recreate the twenty README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
 
 ```bash
 bash tests/ssh_integration.sh
