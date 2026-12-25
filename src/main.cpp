@@ -3,7 +3,8 @@
 #include <curl/curl.h>
 #include "core.hpp"
 #include "diagnostics.hpp"
-#include "font.hpp"
+#include "ui.hpp"
+#include "profiles.hpp"
 #include <algorithm>
 #include <deque>
 #include <cstdio>
@@ -11,27 +12,18 @@
 #include <utility>
 
 namespace {
-constexpr int W=1280,H=720;
-constexpr unsigned bg=0x0b111c, panel=0x141f30, ink=0xe0e8f4, muted=0x8e9db5, green=0x58e6b0;
+using namespace devops;
 SDL_Renderer* renderer=nullptr;
-void color(unsigned c) { SDL_SetRenderDrawColor(renderer,c>>16,(c>>8)&255,c&255,255); }
-void rect(int x,int y,int w,int h,unsigned c) { color(c); SDL_Rect r{x,y,w,h}; SDL_RenderFillRect(renderer,&r); }
-void label(int x,int y,const std::string& str,unsigned c,int zoom=1,int max=110) {
-    color(c);
-    int n=0;
-    for(unsigned char ch:str) {
-        if(n++ >= max) break;
-        if(ch<32 || ch>126) ch='?';
-        for(int py=0;py<20;++py) for(int px=0;px<10;++px)
-            if(glyphs[ch-32][py] & (1u<<px)) {
-                SDL_Rect r{x+px*zoom,y+py*zoom,zoom,zoom}; SDL_RenderFillRect(renderer,&r);
-            }
-        x+=10*zoom;
-    }
-}
-struct Entry { std::string text; unsigned color; };
+SDL_Texture* texture=nullptr;
+Canvas canvas;
 std::deque<Entry> loglines;
 int scroll=0;
+void present() {
+    SDL_UpdateTexture(texture,nullptr,canvas.pixels.data(),W*sizeof(uint32_t));
+    SDL_RenderClear(renderer);
+    SDL_RenderCopy(renderer,texture,nullptr,nullptr);
+    SDL_RenderPresent(renderer);
+}
 void add(std::string text,unsigned c=ink) {
     for(char& ch:text) if(static_cast<unsigned char>(ch)<32 || static_cast<unsigned char>(ch)>126) ch='?';
     do {
@@ -42,44 +34,14 @@ void add(std::string text,unsigned c=ink) {
     while(loglines.size()>160) loglines.pop_front();
     scroll=0;
 }
-void draw(size_t selected,const std::string& status) {
-    rect(0,0,W,H,bg);
-    label(32,20,"DevOpsNX2",green,2);
-    label(290,35,"v0.0.2 / native diagnostic terminal",muted);
-    label(1000,35,"SWITCH 2",muted);
-    rect(25,82,970,565,panel);
-    rect(38,95,944,44,0x1d2c40);
-    label(56,107,"LOCAL SESSION",ink);
-    label(655,107,status,green,1,30);
-    constexpr int visible=19;
-    int end=std::max(0,int(loglines.size())-scroll);
-    int start=std::max(0,end-visible);
-    for(int i=start;i<end;++i) label(52,151+(i-start)*24,loglines[i].text,loglines[i].color,1,91);
-    rect(38,611,944,24,0x0b111c);
-    label(52,613,"nx2> "+devops::shortcuts[selected],green,1,90);
-    rect(1008,82,247,565,panel);
-    label(1028,102,"SERVICE MODULES",ink);
-    int y=146;
-    for(const auto& item: std::vector<std::pair<std::string,unsigned>>{{"SSH",green},{"AWS",0xffad52},{"AZURE",0x6ab4ff},{"OPENSHIFT",0xff7882}}) {
-        rect(1022,y,219,83,0x1d2c40);
-        rect(1022,y,4,83,item.second);
-        label(1036,y+12,item.first,item.second);
-        label(1036,y+40,"PLANNED",muted);
-        y+=94;
-    }
-    label(1028,536,"NO CREDENTIALS",muted);
-    label(1028,560,"DIAGNOSTIC MODE",muted);
-    label(32,668,"A Run  X Keyboard  L/R Command  Up/Down Scroll  B Cancel TLS  Y Clear  + Exit",ink);
-    SDL_RenderPresent(renderer);
-}
-bool keyboard(std::string& value) {
+bool keyboard(std::string& value,const char* heading="DevOpsNX2 command (no secrets)",int maximum=200) {
     SwkbdConfig kbd;
     Result rc=swkbdCreate(&kbd,0);
     if(R_FAILED(rc)) { add("Keyboard unavailable. Use L/R and A."); return false; }
     swkbdConfigMakePresetDefault(&kbd);
-    swkbdConfigSetStringLenMax(&kbd,200);
+    swkbdConfigSetStringLenMax(&kbd,maximum);
     swkbdConfigSetReturnButtonFlag(&kbd,0);
-    swkbdConfigSetHeaderText(&kbd,"DevOpsNX2 command (no secrets)");
+    swkbdConfigSetHeaderText(&kbd,heading);
     char buffer[801]{};
     rc=swkbdShow(&kbd,buffer,sizeof(buffer));
     swkbdClose(&kbd);
@@ -105,14 +67,41 @@ int main() {
     if(!renderer && window) renderer=SDL_CreateRenderer(window,-1,0);
     if(!renderer) { if(window) SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     SDL_RenderSetLogicalSize(renderer,W,H);
+    texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
+    if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.0.2",green);
+    add("DevOpsNX2 0.0.3",green);
     add("Native Switch 2 terminal / diagnostic preview");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
     add("Type help or select a command with L/R.");
     size_t selected=0; bool running=true;
     devops::TlsProbe probe;
+    const std::string profile_path="sdmc:/switch/DevOpsNX2/profiles.tsv";
+    ProfileStore profiles;
+    std::string notice,active;
+    profiles.load(profile_path,notice);
+    if(!notice.empty()) add(notice,muted);
+    bool profile_screen=false,editing=false,deleting=false;
+    size_t profile_selected=0,edit_index=0;
+    int field=0;
+    Profile draft;
+    auto save_profiles=[&](const ProfileStore& next) {
+        if(!next.save(profile_path,notice)) return false;
+        profiles=next; notice="Saved locally."; return true;
+    };
+    auto open_profiles=[&]() {
+        if(probe.active()) { add("Cancel or finish HTTPS before opening profiles.",muted); return; }
+        profile_screen=true; editing=false; deleting=false;
+    };
+    auto cycle=[&](int direction) {
+        if(field==0) return;
+        const auto& values=field==1?services:environments;
+        auto& current=field==1?draft.service:draft.environment;
+        auto it=std::find(values.begin(),values.end(),current);
+        size_t index=it==values.end()?0:size_t(it-values.begin());
+        current=values[(index+values.size()+(direction>0?1:values.size()-1))%values.size()];
+    };
     auto run=[&](const std::string& cmd) {
         auto reply=devops::dispatch(cmd);
         // Do not echo arbitrary input; credentials accidentally entered are not retained.
@@ -120,6 +109,7 @@ int main() {
         else add("nx2> [command submitted]",green);
         if(reply.action==devops::Action::Clear) { loglines.clear(); scroll=0; }
         if(reply.action==devops::Action::Exit) running=false;
+        if(reply.action==devops::Action::Profiles) open_profiles();
         if(reply.action==devops::Action::Network) reply.lines=network?devops::network_status():devops::Lines{"Socket initialization failed."};
         if(reply.action==devops::Action::Status) {
             reply.lines={network?"Socket initialization: OK":"Socket initialization: failed",
@@ -137,6 +127,61 @@ int main() {
         SDL_Event e; while(SDL_PollEvent(&e)) if(e.type==SDL_QUIT) running=false;
         padUpdate(&pad); auto buttons=padGetButtonsDown(&pad);
         if(buttons&HidNpadButton_Plus) break;
+        if(!running) break;
+        if(profile_screen) {
+            if(editing) {
+                if(buttons&HidNpadButton_B) { editing=false; notice="Edit cancelled."; }
+                else if(buttons&HidNpadButton_Y) {
+                    auto next=profiles;
+                    if(next.upsert(edit_index,draft,notice)) {
+                        const auto old=edit_index<profiles.items().size()?profiles.items()[edit_index].name:std::string{};
+                        if(save_profiles(next)) { if(!old.empty()&&active==old) active=draft.name; profile_selected=edit_index; editing=false; }
+                    }
+                } else {
+                    if(buttons&HidNpadButton_Up) field=(field+2)%3;
+                    if(buttons&HidNpadButton_Down) field=(field+1)%3;
+                    if(buttons&HidNpadButton_L) cycle(-1);
+                    if(buttons&HidNpadButton_R) cycle(1);
+                    if(buttons&HidNpadButton_A) {
+                        if(field==0) { std::string name; if(keyboard(name,"Profile label (no secrets)",32)) draft.name=name; }
+                        else cycle(1);
+                    }
+                }
+            } else if(deleting) {
+                if(buttons&HidNpadButton_B) { deleting=false; notice="Delete cancelled."; }
+                else if(buttons&HidNpadButton_A) {
+                    auto next=profiles;
+                    auto old=profiles.items()[profile_selected].name;
+                    if(next.erase(profile_selected)&&save_profiles(next)) {
+                        if(active==old) active.clear();
+                        if(profile_selected>=profiles.items().size()) profile_selected=profiles.items().empty()?0:profiles.items().size()-1;
+                    }
+                    deleting=false;
+                }
+            } else if(buttons&HidNpadButton_B || buttons&HidNpadButton_Minus) profile_screen=false;
+            else {
+                const auto count=profiles.items().size();
+                if(count && (buttons&HidNpadButton_Up)) profile_selected=(profile_selected+count-1)%count;
+                if(count && (buttons&HidNpadButton_Down)) profile_selected=(profile_selected+1)%count;
+                if(buttons&HidNpadButton_X) {
+                    if(!profiles.writable()) notice="Profile file is read-only.";
+                    else if(count>=ProfileStore::limit) notice="Profile limit reached.";
+                    else { edit_index=count; draft={"",services[0],environments[0]}; field=0; editing=true; notice.clear(); }
+                } else if(count && (buttons&HidNpadButton_Y)) {
+                    if(profiles.writable()) { edit_index=profile_selected; draft=profiles.items()[profile_selected]; field=0; editing=true; notice.clear(); }
+                    else notice="Profile file is read-only.";
+                } else if(count && (buttons&HidNpadButton_ZR)) {
+                    if(profiles.writable()) deleting=true; else notice="Profile file is read-only.";
+                } else if(count && (buttons&HidNpadButton_A)) {
+                    active=profiles.items()[profile_selected].name; notice="Selected locally. No connection established.";
+                    add("Profile context selected (local only).",green); profile_screen=false;
+                }
+            }
+            if(profile_screen) draw_profiles(canvas,profiles,profile_selected,active,notice,editing,draft,field,deleting);
+            else draw_terminal(canvas,selected,network?"SOCKET READY":"OFFLINE",loglines,scroll,active.empty()?"":"PROFILE: "+active);
+            present(); SDL_Delay(16); continue;
+        }
+        if(buttons&HidNpadButton_Minus) { open_profiles(); if(profile_screen) { draw_profiles(canvas,profiles,profile_selected,active,notice,editing,draft,field,deleting); present(); SDL_Delay(16); continue; } }
         if(buttons&HidNpadButton_L) selected=(selected+devops::shortcuts.size()-1)%devops::shortcuts.size();
         if(buttons&HidNpadButton_R) selected=(selected+1)%devops::shortcuts.size();
         if(buttons&HidNpadButton_Up) scroll=std::min(scroll+3,std::max(0,int(loglines.size())-19));
@@ -152,11 +197,15 @@ int main() {
         }
         devops::Lines result;
         if(running && probe.tick(result)) for(const auto& line:result) add(line);
-        if(running) draw(selected,probe.active()?probe.phase():(network?"SOCKET READY":"OFFLINE"));
+        if(running) {
+            if(profile_screen) draw_profiles(canvas,profiles,profile_selected,active,notice,editing,draft,field,deleting);
+            else draw_terminal(canvas,selected,probe.active()?probe.phase():(network?"SOCKET READY":"OFFLINE"),loglines,scroll,active.empty()?"":"PROFILE: "+active);
+            present();
+        }
         SDL_Delay(16);
     }
     devops::Lines discarded; probe.cancel(discarded);
-    SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit();
+    SDL_DestroyTexture(texture); SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit();
     if(curl_ok) curl_global_cleanup();
     if(romfs) romfsExit();
     if(network) socketExit();

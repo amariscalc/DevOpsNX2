@@ -1,0 +1,26 @@
+#include "ui.hpp"
+#include "core.hpp"
+#include <fstream>
+#include <iostream>
+using namespace devops;
+bool save(const Canvas& canvas,const std::string& path) {
+    std::ofstream f(path,std::ios::binary);
+    f<<"P6\n"<<W<<" "<<H<<"\n255\n";
+    for(auto p:canvas.pixels) { char rgb[3]={char(p>>16),char(p>>8),char(p)}; f.write(rgb,3); }
+    return bool(f);
+}
+int main(int argc,char** argv) {
+    if(argc!=2) return 1;
+    std::string base=argv[1],error; Canvas c; ProfileStore profiles;
+    profiles.upsert(0,{"Demo cloud","AWS","Lab"},error);
+    profiles.upsert(1,{"Demo cluster","OpenShift","Development"},error);
+    profiles.upsert(2,{"Demo terminal","SSH","Test"},error);
+    std::deque<Entry> log{{"DevOpsNX2 0.0.3",green},{"Native Switch 2 terminal / diagnostic preview",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
+    draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
+    if(!save(c,base+"/terminal.ppm")) return 1;
+    draw_profiles(c,profiles,1,"Demo cloud","",false,{},0,false);
+    if(!save(c,base+"/profiles.ppm")) return 1;
+    draw_profiles(c,profiles,1,"Demo cloud","",true,{"Demo cluster","OpenShift","Development"},2,false);
+    if(!save(c,base+"/profile-editor.ppm")) return 1;
+}

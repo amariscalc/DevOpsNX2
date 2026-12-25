@@ -6,7 +6,7 @@ include $(DEVKITPRO)/libounce/switch2_rules
 TARGET := DevOpsNX2
 APP_TITLE := DevOpsNX2
 APP_AUTHOR := Alberto Antonio Mariscal Casado
-APP_VERSION := 0.0.2
+APP_VERSION := 0.0.3
 BUILD := build
 SOURCES := src
 ROMFS := romfs

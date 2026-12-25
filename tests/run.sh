@@ -12,3 +12,5 @@ if pkg-config --exists libcurl; then
 else
   echo "Skipping diagnostic lifecycle tests: libcurl development files missing"
 fi
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/profiles.cpp tests/profiles_test.cpp -o "$tmp/profiles"
+"$tmp/profiles" "$tmp/profiles.tsv"
