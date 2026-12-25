@@ -11,6 +11,8 @@ if pkg-config --exists libcurl; then
   # pkg-config expansions intentionally contain separate compiler and linker flags.
   "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src $(pkg-config --cflags libcurl) src/diagnostics.cpp tests/diagnostics_test.cpp $(pkg-config --libs libcurl) -o "$tmp/diag"
   "$tmp/diag" "$tmp/test-ca"
+  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src $(pkg-config --cflags libcurl) src/github_lookup.cpp tests/github_test.cpp $(pkg-config --libs libcurl) -o "$tmp/github"
+  "$tmp/github"
 else
   echo "Skipping diagnostic lifecycle tests: libcurl development files missing"
 fi

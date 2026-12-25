@@ -44,7 +44,7 @@ void badge(Canvas& c,int x,int y,const std::string& text,unsigned fg=green,unsig
 void section(Canvas& c,const std::string& title,const std::string& sub) {
     c.text(268,98,title,ink,Font::Heading,960);c.text(269,142,sub,muted,Font::Small,960);
 }
-enum class Screen {Overview,Diagnostics,Terminal,Profiles,Catalog,SSH};
+enum class Screen {Overview,Diagnostics,Terminal,Profiles,Catalog,SSH,GitHub};
 void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.rect(0,0,W,H,bg);
     c.rect(0,0,W,84,surface);
@@ -53,22 +53,22 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.1.2",ink,raised);
+    badge(c,1058,25,"v0.1.3",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
-    const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH"};
-    const char* shortkeys[]={"B","","","-","ZL","ZR"};
-    const char* marks[]={"::","++",">_","[]","::","<>"}; 
-    for(int i=0;i<6;++i){
-        int y=110+i*49; bool sel=int(active)==i;
-        if(sel){c.round_rect(30,y,206,43,12,raised);c.round_rect(30,y+6,4,31,2,cyan);}
+    const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub"};
+    const char* shortkeys[]={"B","","","-","ZL","ZR",""};
+    const char* marks[]={"::","++",">_","[]","::","<>","GH"}; 
+    for(int i=0;i<7;++i){
+        int y=110+i*42; bool sel=int(active)==i;
+        if(sel){c.round_rect(30,y,206,38,12,raised);c.round_rect(30,y+5,4,28,2,cyan);}
         c.text(43,y+7,marks[i],sel?cyan:subdued,Font::Mono,27);
         c.text(78,y+6,names[i],sel?ink:muted,Font::Body,(!sel&&show_shortcuts&&active==Screen::Terminal&&shortkeys[i][0])?115:148);
         if(!sel && show_shortcuts && active==Screen::Terminal && shortkeys[i][0]) {int w=c.measure(shortkeys[i],Font::Small)+14;c.round_rect(226-w,y+8,w,26,7,card);c.text(233-w,y+10,shortkeys[i],muted,Font::Small,w-9);}
     }
     c.rect(38,411,190,1,line);
     c.text(40,428,"CAPABILITIES",subdued,Font::Small,190);
-    const std::pair<const char*,unsigned> svc[]={{"SSH identity check",cyan},{"Cloud references",subdued},{"Local diagnostics",subdued}};
+    const std::pair<const char*,unsigned> svc[]={{"SSH identity check",cyan},{"GitHub public API",cyan},{"Local diagnostics",subdued}};
     for(int i=0;i<3;++i) {
         int y=462+36*i;c.round_rect(40,y+8,9,9,4,svc[i].second);
         c.text(59,y,svc[i].first,muted,Font::Small,165);
@@ -105,8 +105,8 @@ void paragraph(Canvas& c,int x,int y,int w,const std::string& s,unsigned color=m
 }
 int nav_at(int x,int y) {
     if(x<30 || x>=236 || y<110 || y>=404) return -1;
-    const int row=(y-110)/49;
-    return (y-110)%49<43 ? row : -1;
+    const int row=(y-110)/42;
+    return (y-110)%42<38 ? row : -1;
 }
 int dashboard_at(int x,int y) {
     if(x>=268 && x<1256 && y>=302 && y<372) return 0;
@@ -207,7 +207,30 @@ void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
         c.text(x+15,y+81,t.status,t.accent,Font::Small,430);
         c.text(x+450,y+79,">",i+1==selected?cyan:subdued,Font::Strong,24);
     }
-    hints(c,{{"D-pad","Navigate"},{ "A","Open"},{ "Touch","Select a section"},{"+","Exit"}});
+    hints(c,{{"D-pad","Navigate"},{ "A","Open"},{"X","GitHub"},{ "Touch","Select a section"},{"+","Exit"}});
+}
+void draw_github(Canvas& c,const std::string& target,const GitHubState& state) {
+    shell(c,Screen::GitHub);
+    section(c,"GitHub","Public repository browser / read-only");
+    field(c,268,182,988,"OWNER / REPOSITORY",target.empty()?"Enter a public repository with X":target,!state.busy,Font::Mono);
+    block(c,268,265,988,96);
+    c.text(285,277,"REQUEST STATUS",muted,Font::Small,550);
+    c.text(285,306,state.message.empty()?"Press A to request public metadata.":state.message,state.complete?green:ink,Font::Body,950);
+    if(state.status)c.text(1050,277,"HTTP "+std::to_string(state.status),muted,Font::Small,180);
+    block(c,268,374,988,258);
+    c.text(285,388,state.complete?state.repo.name:"Repository details",ink,Font::Strong,950);
+    paragraph(c,285,426,950,state.complete?(state.repo.description.empty()?"No description":state.repo.description):"No repository loaded. Only public metadata is requested; no tokens, private access, or workflow execution.",muted,2);
+    c.rect(285,492,954,1,line);
+    const std::string labels[]={"Default branch","Language","Stars","Forks","Open issues / PRs"};
+    const std::string values[]={state.repo.branch,state.repo.language,state.repo.stars,state.repo.forks,state.repo.issues};
+    for(int i=0;i<5;++i){
+        int x=285+i*190;
+        c.text(x,506,labels[i],muted,Font::Small,185);
+        c.text(x,534,values[i].empty()?"--":values[i],ink,Font::Strong,185);
+    }
+    c.text(285,594,"api.github.com / verified TLS / no redirects / session only",muted,Font::Small,950);
+    if(state.busy)hints(c,{{"B","Cancel"},{"+","Exit"}});
+    else hints(c,{{"X","Edit repository"},{"A","Fetch metadata"},{"B","Back"},{"+","Exit"}});
 }
 void draw_diagnostics(Canvas& c,bool socket_ready,bool https_ready,const std::string& local,const DiagnosticSnapshot& r) {
     shell(c,Screen::Diagnostics);

@@ -16,10 +16,10 @@ int main() {
     assert(c.pixels[30*W+30]==0xffffffff);
     assert(c.measure("WWWW",Font::Body)>c.measure("iiii",Font::Body));
     assert(c.measure("WWWW",Font::Mono)==c.measure("iiii",Font::Mono));
-    assert(nav_at(30,110)==0 && nav_at(235,152)==0);
-    assert(nav_at(30,153)==-1 && nav_at(30,159)==1);
-    assert(nav_at(100,208)==2 && nav_at(100,257)==3);
-    assert(nav_at(100,306)==4 && nav_at(100,355)==5);
+    assert(nav_at(30,110)==0 && nav_at(235,147)==0);
+    assert(nav_at(30,148)==-1 && nav_at(30,152)==1);
+    assert(nav_at(100,194)==2 && nav_at(100,236)==3);
+    assert(nav_at(100,278)==4 && nav_at(100,320)==5 && nav_at(100,362)==6);
     assert(nav_at(236,355)==-1 && nav_at(100,404)==-1);
     assert(dashboard_at(268,302)==0 && dashboard_at(1255,371)==0);
     assert(dashboard_at(268,384)==1 && dashboard_at(768,384)==2);
@@ -35,6 +35,7 @@ int main() {
     draw_diagnostics(c,true,true,"Local IPv4: 192.0.2.10",diag);
     diag.state=CheckState::Failed;diag.message="Example failure";diag.http_status=0;diag.tls_ms=-1;
     draw_diagnostics(c,true,true,"Not checked",diag);
+    draw_github(c,"demo-owner/demo-repo",GitHubState{});
     draw_dashboard(c,0,DashboardState{});
     draw_dashboard(c,3,DashboardState{true,true,true,16,false,std::string(32,'W'),"OpenShift","Production"});
     std::deque<Entry> log{{"A long line of terminal output",ink}};

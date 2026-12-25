@@ -1,5 +1,6 @@
 #pragma once
 #include "profiles.hpp"
+#include "github_state.hpp"
 #include "diagnostic_state.hpp"
 #include "command_palette.hpp"
 #include <cstdint>
@@ -31,6 +32,7 @@ public:
     void text(int x,int y,const std::string& str,unsigned color,Font face=Font::Body,int width=W);
     int measure(const std::string& str,Font face=Font::Body) const;
 };
+void draw_github(Canvas&,const std::string&,const GitHubState&);
 void draw_diagnostics(Canvas&,bool socket_ready,bool https_ready,const std::string& local,const DiagnosticSnapshot&);
 void draw_dashboard(Canvas&,int selected,const DashboardState& state);
 void draw_command_palette(Canvas&,const CommandPalette&);

@@ -7,6 +7,7 @@
 #include "ui.hpp"
 #include "profiles.hpp"
 #include "ssh_probe.hpp"
+#include "github_lookup.hpp"
 #include <algorithm>
 #include <deque>
 #include <cstdio>
@@ -72,8 +73,8 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.1.2",green);
-    add("Native Switch 2 terminal / diagnostic preview");
+    add("DevOpsNX2 0.1.3",green);
+    add("Native Switch 2 DevOps workspace");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
     add("Type help or select a command with L/R.");
@@ -84,6 +85,13 @@ int main() {
     int dashboard_selected=0;
     devops::TlsProbe probe;
     SshProbe ssh;
+    GitHubLookup github;
+    bool github_screen=false;
+    std::string repo_target;
+    auto open_github=[&](){
+        if(probe.active()) {add("Cancel or finish HTTPS before opening GitHub.",muted);return;}
+        return_home=dashboard_screen;dashboard_screen=false;github_screen=true;
+    };
     bool ssh_screen=false;
     int ssh_field=0;
     std::string ssh_ip,ssh_pin;
@@ -156,6 +164,7 @@ int main() {
         if(reply.action==devops::Action::Diagnostics) open_diagnostics();
         if(reply.action==devops::Action::Profiles) open_profiles();
         if(reply.action==devops::Action::Catalog) open_catalog();
+        if(reply.action==devops::Action::GitHub) open_github();
         if(reply.action==devops::Action::SSHCheck) open_ssh();
         if(reply.action==devops::Action::SSHStatus) reply.lines=ssh_runtime();
         if(reply.action==devops::Action::Network) reply.lines=network?devops::network_status():devops::Lines{"Socket initialization failed."};
@@ -196,6 +205,7 @@ int main() {
         else if(tool==2) open_profiles();
         else if(tool==3) open_catalog();
         else if(tool==4) open_ssh();
+        else if(tool==5) open_github();
     };
     while(running && appletMainLoop()) {
         int touch_nav=-1,touch_card=-1,touch_filter=-1,touch_row=-1;
@@ -213,10 +223,10 @@ int main() {
         padUpdate(&pad); auto buttons=padGetButtonsDown(&pad);
         if(buttons&HidNpadButton_Plus) break;
         if(!running) break;
-        const int current=dashboard_screen?0:diagnostics_screen?1:profile_screen?3:catalog_screen?4:ssh_screen?5:2;
-        if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !environment_screen && !probe.active() && !ssh.active()) {
+        const int current=dashboard_screen?0:diagnostics_screen?1:profile_screen?3:catalog_screen?4:ssh_screen?5:github_screen?6:2;
+        if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !environment_screen && !probe.active() && !ssh.active() && !github.active()) {
             if(ssh_screen) { ssh_ip.clear(); ssh_pin.clear(); ssh_result.clear(); ssh.clear_result(); }
-            profile_screen=catalog_screen=ssh_screen=diagnostics_screen=palette_screen=false;
+            profile_screen=catalog_screen=ssh_screen=diagnostics_screen=palette_screen=github_screen=false;
             if(touch_nav==0) dashboard_screen=true;
             else open_tool(touch_nav-1);
             buttons=0; // A simultaneous controller input must not act in the new screen.
@@ -227,8 +237,21 @@ int main() {
             dashboard_selected=dashboard_move(dashboard_selected,dx,dy);
             if(touch_card>=0) { dashboard_selected=touch_card; open_tool(dashboard_selected); }
             else if(buttons&HidNpadButton_A) open_tool(dashboard_selected);
+            else if(buttons&HidNpadButton_X) open_github();
             if(dashboard_screen) { draw_base(); present(); }
             SDL_Delay(16); continue;
+        }
+        if(github_screen) {
+            if(buttons&HidNpadButton_B){
+                if(github.active())github.cancel();
+                else {github_screen=false;dashboard_screen=return_home;github.clear();repo_target.clear();}
+            }else if(!github.active()){
+                if(buttons&HidNpadButton_X){std::string value;if(keyboard(value,"Public GitHub owner/repository (no secrets)",140)){github.clear();repo_target=valid_repo_target(value)?value:std::string{};}}
+                else if(buttons&HidNpadButton_A)github.start(repo_target,curl_ok&&romfs?"romfs:/ca-bundle.pem":nullptr);
+            }
+            if(github_screen){github.tick();draw_github(canvas,repo_target,github.state());}
+            else draw_base();
+            present();SDL_Delay(16);continue;
         }
         if(diagnostics_screen) {
             Lines lines;
@@ -433,7 +456,7 @@ int main() {
         }
         if(buttons&HidNpadButton_Y) run("clear");
         if(buttons&HidNpadButton_A) run(devops::shortcuts[selected]);
-        if(running && !ssh_screen && !profile_screen && !catalog_screen && !diagnostics_screen && (buttons&HidNpadButton_X)) {
+        if(running && !ssh_screen && !profile_screen && !catalog_screen && !diagnostics_screen && !github_screen && (buttons&HidNpadButton_X)) {
             if(probe.active()) add("Cancel or finish HTTPS before opening the keyboard.",muted);
             else {
                 std::string command;
@@ -451,7 +474,8 @@ int main() {
         devops::Lines result;
         if(running && probe.tick(result)) for(const auto& line:result) add(line);
         if(running) {
-            if(diagnostics_screen) draw_diagnostics(canvas,network,curl_ok&&romfs,local_ip,probe.snapshot());
+            if(github_screen) draw_github(canvas,repo_target,github.state());
+            else if(diagnostics_screen) draw_diagnostics(canvas,network,curl_ok&&romfs,local_ip,probe.snapshot());
             else if(catalog_screen) draw_catalog(canvas,catalog_group,catalog_selected);
             else if(ssh_screen) draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.active()?ssh.phase():ssh.outcome(),ssh_result,ssh_available,ssh.elapsed_ms());
             else if(profile_screen) draw_profiles(canvas,profiles,profile_browser,active,notice,editing,draft,field,deleting);
@@ -461,7 +485,7 @@ int main() {
         }
         SDL_Delay(16);
     }
-    devops::Lines discarded; probe.cancel(discarded); ssh.cancel(discarded);
+    devops::Lines discarded; probe.cancel(discarded); ssh.cancel(discarded); github.cancel();
     SDL_DestroyTexture(texture); SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit();
     if(curl_ok) curl_global_cleanup();
     if(romfs) romfsExit();

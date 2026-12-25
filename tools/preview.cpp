@@ -26,6 +26,13 @@ int main(int argc,char** argv) {
     DashboardState first_run{};
     draw_dashboard(c,1,first_run);
     if(!save(c,base+"/dashboard-first-run.ppm")) return 1;
+    GitHubState gh;
+    draw_github(c,"demo-owner/demo-repo",gh);
+    if(!save(c,base+"/github.ppm"))return 1;
+    gh.complete=true;gh.status=200;gh.message="Illustrative desktop result / no request made.";
+    gh.repo={"demo-owner/demo-repo","Example repository for a DevOps workspace.","main","C++","42","8","3"};
+    draw_github(c,"demo-owner/demo-repo",gh);
+    if(!save(c,base+"/github-result.ppm"))return 1;
     DiagnosticSnapshot diag;
     draw_diagnostics(c,true,true,"Not checked (Y to refresh)",diag);
     if(!save(c,base+"/diagnostics.ppm")) return 1;
@@ -36,7 +43,7 @@ int main(int argc,char** argv) {
     diag=DiagnosticSnapshot{};diag.state=CheckState::Failed;diag.dns_ms=26;diag.tcp_ms=58;diag.total_ms=168;diag.curl_code=60;diag.phase="Failed";diag.message="Illustrative desktop result. Certificate validation failed.";
     draw_diagnostics(c,true,true,"Local IPv4: 192.0.2.10",diag);
     if(!save(c,base+"/diagnostics-failure.ppm")) return 1;
-    std::deque<Entry> log{{"DevOpsNX2 0.1.2",green},{"Native Switch 2 terminal / diagnostic preview",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.1.3",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;
