@@ -1,0 +1,36 @@
+#include "core.hpp"
+#include <algorithm>
+namespace devops {
+const std::vector<std::string> shortcuts{
+    "help", "version", "net", "tls", "providers", "ssh help", "aws help", "az help", "oc help", "clear", "exit"
+};
+Reply dispatch(std::string_view line) {
+    if (line.size() > 200) return {Action::None, {"Command too long."}};
+    if (std::any_of(line.begin(), line.end(), [](unsigned char ch){ return ch < 32 || ch > 126; }))
+        return {Action::None, {"Only printable ASCII commands are supported."}};
+    auto start = line.find_first_not_of(' ');
+    if (start == std::string_view::npos) return {Action::None, {}};
+    line = line.substr(start, line.find_last_not_of(' ') - start + 1);
+    if (line == "help") return {Action::None, {
+        "help       Show available commands", "version    Show app version",
+        "net        Show local network state", "tls        Verify HTTPS to example.com",
+        "providers  List planned service modules", "clear      Clear the terminal",
+        "exit       Close DevOpsNX2", "Use <provider> help for module details."}};
+    if (line == "version") return {Action::None, {"DevOpsNX2 0.0.1 | diagnostic preview"}};
+    if (line == "clear") return {Action::Clear, {}};
+    if (line == "exit") return {Action::Exit, {}};
+    if (line == "net") return {Action::Network, {}};
+    if (line == "tls") return {Action::TLS, {}};
+    if (line == "providers") {
+        Lines out{"Modules: PLANNED (no authentication or service requests)"};
+        for (auto& p : providers()) out.emplace_back(std::string(p.name) + " - " + p.description);
+        return {Action::None, out};
+    }
+    for (auto& p : providers()) {
+        if (line == std::string(p.name) + " help" || line == p.name)
+            return {Action::None, {std::string(p.description) + " [not connected]",
+                std::string("Planned: ") + p.future, "No credentials or sessions are accepted in 0.0.1."}};
+    }
+    return {Action::None, {"Unknown or unavailable command. Type help."}};
+}
+}

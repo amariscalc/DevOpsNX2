@@ -1,0 +1,21 @@
+#include "core.hpp"
+#include <cstdlib>
+#include <iostream>
+using namespace devops;
+void check(bool yes) { if(!yes) std::exit(1); }
+int main() {
+    check(dispatch("help").lines.size()>=5);
+    check(dispatch(" net ").action==Action::Network);
+    check(dispatch("tls").action==Action::TLS);
+    check(dispatch("clear").action==Action::Clear);
+    check(dispatch("exit").action==Action::Exit);
+    check(dispatch("providers").lines.size()==6);
+    check(dispatch("aws help").lines[0].find("not connected")!=std::string::npos);
+    check(dispatch("oc get pods").action==Action::None);
+    check(dispatch("aws secret").lines.size()==1);
+    check(dispatch("net;tls").action==Action::None);
+    check(dispatch("net\n").action==Action::None);
+    check(dispatch(std::string(201,'a')).action==Action::None);
+    check(dispatch("   ").lines.empty());
+    std::cout<<"13 core checks passed\n";
+}

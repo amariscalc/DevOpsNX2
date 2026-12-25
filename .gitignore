@@ -1,0 +1,12 @@
+build/
+dist/
+romfs/
+*.elf
+*.nacp
+*.nro
+*.log
+.env
+*.pem
+*.key
+kubeconfig*
+credentials*
