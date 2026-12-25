@@ -13,3 +13,7 @@ credentials*
 
 profiles.tsv
 profiles.tsv.tmp
+
+# Local cluster snapshots and raw resource exports
+/cluster.tsv
+/approved-resources.json

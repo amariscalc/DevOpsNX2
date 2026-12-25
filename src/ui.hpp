@@ -1,5 +1,6 @@
 #pragma once
 #include "profiles.hpp"
+#include "cluster_snapshot.hpp"
 #include "github_state.hpp"
 #include "diagnostic_state.hpp"
 #include "command_palette.hpp"
@@ -32,6 +33,7 @@ public:
     void text(int x,int y,const std::string& str,unsigned color,Font face=Font::Body,int width=W);
     int measure(const std::string& str,Font face=Font::Body) const;
 };
+void draw_cluster(Canvas&,const ClusterBrowser&,const std::string& notice);
 void draw_github(Canvas&,const std::string&,const GitHubState&,const std::string& access="Public / no token");
 void draw_actions(Canvas&,const std::string&,const GitHubState&,size_t selected,const std::string& access="Public / no token");
 void draw_jobs(Canvas&,const std::string& target,const WorkflowRun&,const GitHubState&,size_t job,size_t step,const std::string& access="Public / no token");

@@ -1,8 +1,8 @@
 # DevOpsNX2
 
-**Native DevOps workspace for Nintendo Switch 2 homebrew** · v0.1.6 source preview
+**Native DevOps workspace for Nintendo Switch 2 homebrew** · v0.1.7 source preview
 
-DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. The workspace combines a graphical terminal, connection profiles, custom environments, network diagnostics, offline CLI references, a read-only GitHub repository browser and a GitHub Actions run, job and step monitor. Public repositories work without credentials; an optional fine-grained GitHub token enables authorized private repository requests. AWS, Azure, OpenShift and Chromium NX2 integrations remain development goals. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
+DevOpsNX2 is a C++17 and SDL2 application for an existing, working HBMenu environment. It uses libounce, not a browser or Linux. The workspace combines a graphical terminal, connection profiles, custom environments, network diagnostics, offline CLI references, a read-only GitHub repository browser and a GitHub Actions run, job and step monitor, and an offline OpenShift/Kubernetes resource explorer. Public repositories work without credentials; an optional fine-grained GitHub token enables authorized private repository requests. Live AWS, Azure, OpenShift/Kubernetes and Chromium NX2 integrations remain development goals. It is not a port of the official CLIs, a general shell, or a full SSH client yet.
 
 ## Screenshots
 
@@ -44,7 +44,34 @@ These screenshots are desktop renders produced by the same C++ framebuffer rende
 | --- | --- |
 | <img src="docs/screenshots/catalog-aws.png" width="640" alt="Offline AWS CLI command reference with illustrative output"> | <img src="docs/screenshots/catalog-openshift.png" width="640" alt="Offline OpenShift CLI command reference"> |
 
-## New in 0.1.6 — repository-scoped GitHub session
+## New in 0.1.7 — OpenShift / Kubernetes resource explorer
+
+- Open Clusters from the sidebar, press Y on the workspace dashboard, or enter `cluster` in the terminal.
+- The initial view is explicitly marked DEMO DATA and shows fictional development, preproduction and production namespaces. ZL/ZR switches namespace, L/R switches Pods, Deployments and Services, Up/Down browses resources, X loads a local snapshot, Y restores the demo, and B returns.
+- Pod summaries show the API phase and ready container count; deployment summaries show ready/desired replicas (including scaled-to-zero); service summaries show type and the number of declared ports. These are snapshot values, not live health checks. The browser does not infer reachability from a service type or readiness from a Running pod phase alone.
+- Import `sdmc:/switch/DevOpsNX2/cluster.tsv` explicitly with X. The file is bounded to 64 KiB, 32 namespaces, and 256 resource rows, with strict type/name/count/namespace checks. Invalid input never replaces the current snapshot.
+- The optional `tools/cluster_snapshot.py` converter reads an already exported Kubernetes/OpenShift JSON List for one authorized namespace. It writes only a minimal summary: names, types, phase and counts. It does not access kubeconfig, execute kubectl, read Secrets, or contact any server. Raw manifests can themselves contain sensitive data; review and handle them on a trusted machine and copy only the minimal reviewed TSV to the microSD.
+- The console does not connect to a real cluster yet, send credentials, enumerate remote resources, retrieve logs or perform writes. A trusted endpoint, CA configuration and scoped read-only authentication remain future work.
+
+| Pods | Deployments |
+| --- | --- |
+| <img src="docs/screenshots/cluster-pods.png" width="640" alt="Fictional pods and ready container counts"> | <img src="docs/screenshots/cluster-deployments.png" width="640" alt="Fictional deployment replica readiness"> |
+
+<img src="docs/screenshots/cluster-services.png" width="1000" alt="Fictional service types and declared port counts">
+
+### Import an approved offline snapshot
+
+On a trusted workstation, use an already authorized, reviewed JSON export for a single namespace, then run:
+
+```bash
+python3 tools/cluster_snapshot.py --namespace demo-dev --input approved-resources.json --output cluster.tsv
+```
+
+The converter refuses unsupported resource kinds and an existing output file; it does not fetch anything. Copy the reviewed `cluster.tsv` to `switch/DevOpsNX2/` on the microSD and press X in Clusters. Names and counts can still be sensitive; do not commit real snapshots to a public repository.
+
+Format reference: `DEVOPSNX2_CLUSTER_V1` header, followed by tab-separated rows. Namespace declarations must precede their resources. N = namespace; P = namespace, name, phase, ready, total; D = namespace, name, ready, desired; S = namespace, name, service type, port count. This is a local summary format, not a kubeconfig or Kubernetes manifest. See the [Kubernetes API reference](https://kubernetes.io/docs/reference/kubernetes-api/) and [OpenShift project API](https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/project_apis/project-apis).
+
+## Changes in 0.1.6 — repository-scoped GitHub session
 
 - Public access remains the default. Choose an exact `owner/repository` with X in GitHub or Actions, then use ZL to enter a fine-grained personal access token in the libounce password keyboard. The token is not displayed in the workspace or copied into terminal history or profile data. The screen says "Token loaded", not "Authenticated"; A explicitly starts the next request.
 - Create a short-lived [fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) on a trusted device. Select only your authorized repository, with **Metadata: Read-only** and **Actions: Read-only**. Do not grant write or administrative permissions. GitHub enforces the real token scope; the app validates format and repository binding, not permissions or expiration. Organizational approval may be required.
@@ -241,7 +268,7 @@ Linux or WSL2, Docker, and a working local `ounce-devkit` image are required. Th
 ```bash
 git clone https://github.com/amariscalc/DevOpsNX2.git
 cd DevOpsNX2
-bash switch2.sh 2>&1 | tee build-016.log
+bash switch2.sh 2>&1 | tee build-017.log
 ```
 
 The script installs `switch-libssh2` when needed. If the optional portlib is incompatible with your SDK, build without SSH using `ENABLE_SSH=0 bash switch2.sh`. Other features remain available.
@@ -322,7 +349,8 @@ The palette does not store raw search text. The 12-entry history exists only in 
 | `providers` | List planned service modules |
 | `catalog` | Open graphical offline CLI reference catalog |
 | `github` | Open public GitHub repository browser |
-| `actions` | Open public GitHub Actions run monitor |
+| `actions` | Open GitHub Actions run monitor |
+| `cluster` | Open offline OpenShift/Kubernetes explorer |
 | `profiles` | Open graphical local profile manager |
 | `ssh check` | Open manual SSH lab identity check |
 | `ssh status` | Show libssh2 build/runtime status |
@@ -392,6 +420,8 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores 
 - `src/ui.cpp`: shared 1280 × 720 framebuffer drawing.
 - `src/integrations.hpp`: extension registry for the public GitHub and Actions adapters and planned Chromium NX2 adapter.
 - `src/github_lookup.cpp`, `src/github_state.hpp`: bounded GitHub metadata, workflow run and job transport, strict identifier validation, JSON parsing and session state.
+- `src/cluster_snapshot.cpp`: bounded offline snapshot parser and namespace/resource navigation.
+- `tools/cluster_snapshot.py`: local summary conversion of approved resource lists.
 - `src/github_session.cpp`: non-copyable, repository-bound session credential and explicit buffer wiping.
 - `src/github_state.cpp`: portable UTC timestamp validation and run/job/step elapsed time.
 - `src/font_atlas.hpp`: embedded antialiased ASCII and accented Latin-1 fonts; see `FONT-LICENSE.txt`.
@@ -414,7 +444,7 @@ Future integrations must validate TLS, verify identities, follow least-privilege
 bash tests/run.sh
 ```
 
-The 26 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. GitHub repository, runs, jobs, steps, session scoping, timing and fail-closed initialization tests also pass. Recreate the thirty README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
+The 27 host-side dispatcher checks, diagnostic lifecycle tests, profile validation/persistence checks and offline SSH tests with and without libssh2 enabled pass. Offline tests send no network requests. The separate optional integration test connects exclusively to its own loopback fixture; the actual desktop handshake, pin comparison, cancellation and timeout passed. Six synthetic NRO metadata checks, framebuffer/navigation tests and command-palette/history privacy tests also pass. GitHub repository, runs, jobs, steps, session scoping, timing and fail-closed initialization tests also pass. Cluster snapshot validation, browsing and offline conversion tests also pass. Recreate the thirty-three README screenshots with `bash tools/screenshots.sh` (C++17 compiler and Python Pillow required). Run the optional real-handshake integration test with OpenSSH server, ssh-keygen, Python 3 and host libssh2 development files:
 
 ```bash
 bash tests/ssh_integration.sh

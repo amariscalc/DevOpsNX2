@@ -91,7 +91,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.1.6",green);
+    add("DevOpsNX2 0.1.7",green);
     add("Native Switch 2 DevOps workspace");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -108,7 +108,14 @@ int main() {
     std::string auth_notice;
     bool jobs_screen=false;
     size_t job_selected=0,step_selected=0;
-    bool github_screen=false;
+    bool github_screen=false,cluster_screen=false;
+    ClusterBrowser cluster;
+    std::string cluster_notice;
+    auto open_cluster=[&](){
+        if(probe.active()){add("Cancel or finish HTTPS before opening clusters.",muted);return;}
+        return_home=dashboard_screen;dashboard_screen=false;cluster_screen=true;
+        cluster.replace(demo_cluster());cluster_notice="Fictional data / no network";
+    };
     std::string repo_target;
     GitHubView github_view=GitHubView::Repository;
     size_t workflow_selected=0;
@@ -191,6 +198,7 @@ int main() {
         if(reply.action==devops::Action::Catalog) open_catalog();
         if(reply.action==devops::Action::GitHub) open_github();
         if(reply.action==devops::Action::Actions) open_github(GitHubView::Actions);
+        if(reply.action==devops::Action::Cluster) open_cluster();
         if(reply.action==devops::Action::SSHCheck) open_ssh();
         if(reply.action==devops::Action::SSHStatus) reply.lines=ssh_runtime();
         if(reply.action==devops::Action::Network) reply.lines=network?devops::network_status():devops::Lines{"Socket initialization failed."};
@@ -238,6 +246,7 @@ int main() {
         else if(tool==3) open_catalog();
         else if(tool==4) open_ssh();
         else if(tool==5) open_github();
+        else if(tool==6) open_cluster();
     };
     while(running && appletMainLoop()) {
         int touch_nav=-1,touch_card=-1,touch_filter=-1,touch_row=-1;
@@ -255,11 +264,12 @@ int main() {
         padUpdate(&pad); auto buttons=padGetButtonsDown(&pad);
         if(buttons&HidNpadButton_Plus) break;
         if(!running) break;
-        const int current=dashboard_screen?0:diagnostics_screen?1:profile_screen?3:catalog_screen?4:ssh_screen?5:github_screen?6:2;
+        const int current=dashboard_screen?0:diagnostics_screen?1:profile_screen?3:catalog_screen?4:ssh_screen?5:github_screen?6:cluster_screen?7:2;
         if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !environment_screen && !probe.active() && !ssh.active() && !github.active() && !job_lookup.active()) {
             if(ssh_screen) { ssh_ip.clear(); ssh_pin.clear(); ssh_result.clear(); ssh.clear_result(); }
             if(github_screen){github.clear();repo_target.clear();jobs_screen=false;job_lookup.clear();github_session.clear();auth_notice.clear();}
-            profile_screen=catalog_screen=ssh_screen=diagnostics_screen=palette_screen=github_screen=false;
+            if(cluster_screen){cluster.replace({});cluster_notice.clear();}
+            profile_screen=catalog_screen=ssh_screen=diagnostics_screen=palette_screen=github_screen=cluster_screen=false;
             if(touch_nav==0) dashboard_screen=true;
             else open_tool(touch_nav-1);
             buttons=0; // A simultaneous controller input must not act in the new screen.
@@ -271,8 +281,27 @@ int main() {
             if(touch_card>=0) { dashboard_selected=touch_card; open_tool(dashboard_selected); }
             else if(buttons&HidNpadButton_A) open_tool(dashboard_selected);
             else if(buttons&HidNpadButton_X) open_github();
+            else if(buttons&HidNpadButton_Y) open_cluster();
             if(dashboard_screen) { draw_base(); present(); }
             SDL_Delay(16); continue;
+        }
+        if(cluster_screen){
+            if(buttons&HidNpadButton_B){cluster_screen=false;dashboard_screen=return_home;cluster.replace({});cluster_notice.clear();}
+            else if(buttons&HidNpadButton_X){
+                ClusterSnapshot next;
+                if(load_cluster_snapshot("sdmc:/switch/DevOpsNX2/cluster.tsv",next,cluster_notice))cluster.replace(std::move(next));
+            }else if(buttons&HidNpadButton_Y){cluster.replace(demo_cluster());cluster_notice="Fictional data / no network";}
+            else{
+                if(buttons&HidNpadButton_ZL)cluster.move_namespace(-1);
+                else if(buttons&HidNpadButton_ZR)cluster.move_namespace(1);
+                if(buttons&HidNpadButton_L)cluster.move_kind(-1);
+                else if(buttons&HidNpadButton_R)cluster.move_kind(1);
+                if(buttons&HidNpadButton_Up)cluster.move(-1);
+                else if(buttons&HidNpadButton_Down)cluster.move(1);
+            }
+            if(cluster_screen)draw_cluster(canvas,cluster,cluster_notice);
+            else draw_base();
+            present();SDL_Delay(16);continue;
         }
         if(github_screen) {
             if(jobs_screen){
@@ -534,7 +563,7 @@ int main() {
         }
         if(buttons&HidNpadButton_Y) run("clear");
         if(buttons&HidNpadButton_A) run(devops::shortcuts[selected]);
-        if(running && !ssh_screen && !profile_screen && !catalog_screen && !diagnostics_screen && !github_screen && (buttons&HidNpadButton_X)) {
+        if(running && !ssh_screen && !profile_screen && !catalog_screen && !diagnostics_screen && !github_screen && !cluster_screen && (buttons&HidNpadButton_X)) {
             if(probe.active()) add("Cancel or finish HTTPS before opening the keyboard.",muted);
             else {
                 std::string command;
@@ -552,7 +581,8 @@ int main() {
         devops::Lines result;
         if(running && probe.tick(result)) for(const auto& line:result) add(line);
         if(running) {
-            if(github_screen) draw_git();
+            if(cluster_screen) draw_cluster(canvas,cluster,cluster_notice);
+            else if(github_screen) draw_git();
             else if(diagnostics_screen) draw_diagnostics(canvas,network,curl_ok&&romfs,local_ip,probe.snapshot());
             else if(catalog_screen) draw_catalog(canvas,catalog_group,catalog_selected);
             else if(ssh_screen) draw_ssh(canvas,ssh_ip,ssh_pin,ssh_field,ssh.active()?ssh.phase():ssh.outcome(),ssh_result,ssh_available,ssh.elapsed_ms());

@@ -44,7 +44,7 @@ void badge(Canvas& c,int x,int y,const std::string& text,unsigned fg=green,unsig
 void section(Canvas& c,const std::string& title,const std::string& sub) {
     c.text(268,98,title,ink,Font::Heading,960);c.text(269,142,sub,muted,Font::Small,960);
 }
-enum class Screen {Overview,Diagnostics,Terminal,Profiles,Catalog,SSH,GitHub};
+enum class Screen {Overview,Diagnostics,Terminal,Profiles,Catalog,SSH,GitHub,Cluster};
 void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.rect(0,0,W,H,bg);
     c.rect(0,0,W,84,surface);
@@ -53,24 +53,24 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(34,24,">_",green,Font::Strong,36);
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
-    badge(c,1058,25,"v0.1.6",ink,raised);
+    badge(c,1058,25,"v0.1.7",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
-    const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub"};
-    const char* shortkeys[]={"B","","","-","ZL","ZR",""};
-    const char* marks[]={"::","++",">_","[]","::","<>","GH"}; 
-    for(int i=0;i<7;++i){
+    const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters"};
+    const char* shortkeys[]={"B","","","-","ZL","ZR","",""};
+    const char* marks[]={"::","++",">_","[]","::","<>","GH","K8"}; 
+    for(int i=0;i<8;++i){
         int y=110+i*42; bool sel=int(active)==i;
         if(sel){c.round_rect(30,y,206,38,12,raised);c.round_rect(30,y+5,4,28,2,cyan);}
         c.text(43,y+7,marks[i],sel?cyan:subdued,Font::Mono,27);
         c.text(78,y+6,names[i],sel?ink:muted,Font::Body,(!sel&&show_shortcuts&&active==Screen::Terminal&&shortkeys[i][0])?115:148);
         if(!sel && show_shortcuts && active==Screen::Terminal && shortkeys[i][0]) {int w=c.measure(shortkeys[i],Font::Small)+14;c.round_rect(226-w,y+8,w,26,7,card);c.text(233-w,y+10,shortkeys[i],muted,Font::Small,w-9);}
     }
-    c.rect(38,411,190,1,line);
-    c.text(40,428,"CAPABILITIES",subdued,Font::Small,190);
-    const std::pair<const char*,unsigned> svc[]={{"SSH identity check",cyan},{"GitHub / CI runs",cyan},{"Local diagnostics",subdued}};
+    c.rect(38,453,190,1,line);
+    c.text(40,466,"CAPABILITIES",subdued,Font::Small,190);
+    const std::pair<const char*,unsigned> svc[]={{"SSH identity check",cyan},{"GitHub / CI runs",cyan},{"Cluster snapshots",subdued}};
     for(int i=0;i<3;++i) {
-        int y=462+36*i;c.round_rect(40,y+8,9,9,4,svc[i].second);
+        int y=493+30*i;c.round_rect(40,y+8,9,9,4,svc[i].second);
         c.text(59,y,svc[i].first,muted,Font::Small,165);
     }
     c.text(40,588,"No stored secrets",subdued,Font::Small,190);
@@ -104,7 +104,7 @@ void paragraph(Canvas& c,int x,int y,int w,const std::string& s,unsigned color=m
 }
 }
 int nav_at(int x,int y) {
-    if(x<30 || x>=236 || y<110 || y>=404) return -1;
+    if(x<30 || x>=236 || y<110 || y>=446) return -1;
     const int row=(y-110)/42;
     return (y-110)%42<38 ? row : -1;
 }
@@ -207,7 +207,54 @@ void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
         c.text(x+15,y+81,t.status,t.accent,Font::Small,430);
         c.text(x+450,y+79,">",i+1==selected?cyan:subdued,Font::Strong,24);
     }
-    hints(c,{{"D-pad","Navigate"},{ "A","Open"},{"X","GitHub"},{ "Touch","Select a section"},{"+","Exit"}});
+    hints(c,{{"D-pad","Navigate"},{ "A","Open"},{"X","GitHub"},{"Y","Clusters"},{ "Touch","Select a section"},{"+","Exit"}});
+}
+void draw_cluster(Canvas& c,const ClusterBrowser& browser,const std::string& notice){
+    shell(c,Screen::Cluster);
+    section(c,"Cluster explorer","OpenShift / Kubernetes  |  Offline snapshot / read-only");
+    const auto& s=browser.snapshot();
+    block(c,268,182,988,79);
+    c.text(285,194,"PROJECT / NAMESPACE",muted,Font::Small,540);
+    c.text(285,222,browser.current_namespace().empty()?"No snapshot":browser.current_namespace(),ink,Font::Strong,600);
+    const std::string source=s.demo?"DEMO DATA":s.namespaces.empty()?"NOT LOADED":"LOCAL FILE";
+    badge(c,1050,201,source,amber,0x392f21);
+    const char* tabs[]={"Pods","Deployments","Services"};
+    for(int i=0;i<3;++i){
+        int x=268+332*i;bool selected=int(browser.kind())==i;
+        focus(c,x,274,324,49,selected);
+        c.text(x+16,285,tabs[i],selected?cyan:muted,Font::Body,285);
+    }
+    const auto rows=browser.rows();
+    block(c,268,335,624,297);block(c,904,335,352,297);
+    c.text(285,348,"RESOURCE",muted,Font::Small,343);
+    c.text(680,348,"STATUS",muted,Font::Small,185);
+    const auto at=browser.selected();size_t first=(at/5)*5;
+    auto color=[](const ClusterResource& r){
+        if(r.kind==ResourceKind::Services)return cyan;
+        if(r.status=="Failed"||r.status=="Not ready")return red;
+        if(r.status=="Pending"||r.status=="Unknown"||(r.status=="Running"&&r.ready<r.total))return amber;
+        return r.status=="Ready"||r.status=="Running"||r.status=="Succeeded"?green:muted;
+    };
+    if(rows.empty())paragraph(c,285,387,590,"No resources in this namespace and category.",muted,3);
+    for(size_t i=first;i<rows.size()&&i<first+5;++i){
+        const auto& r=*rows[i];int y=377+int(i-first)*44;
+        focus(c,280,y,600,40,i==at);
+        c.text(292,y+8,r.name,ink,Font::Body,380);
+        c.text(680,y+9,r.status,color(r),Font::Small,185);
+    }
+    c.text(285,606,rows.empty()?"0 resources":std::to_string(at+1)+" of "+std::to_string(rows.size()),muted,Font::Small,580);
+    c.text(921,348,"RESOURCE DETAILS",muted,Font::Small,315);
+    if(at<rows.size()){
+        const auto& r=*rows[at];
+        paragraph(c,921,379,316,r.name,ink,2);
+        c.text(921,439,r.status,color(r),Font::Strong,310);
+        c.text(921,478,r.kind==ResourceKind::Services?"Declared ports":r.kind==ResourceKind::Pods?"Ready containers":"Ready / desired replicas",muted,Font::Small,310);
+        c.text(921,503,r.kind==ResourceKind::Services?std::to_string(r.total):std::to_string(r.ready)+" / "+std::to_string(r.total),ink,Font::Heading,310);
+        c.text(921,567,"Namespace",muted,Font::Small,310);
+        c.text(921,589,r.space,ink,Font::Body,310);
+    }else paragraph(c,921,379,310,"Select a resource to view its summary.",muted,3);
+    c.text(690,194,notice.empty()?"":notice,muted,Font::Small,345);
+    hints(c,{{"ZL/ZR","Namespace"},{"L/R","Resource"},{"Up/Down","Select"},{"X","Load file"},{"Y","Demo"},{"B","Back"},{"+","Exit"}});
 }
 void draw_github(Canvas& c,const std::string& target,const GitHubState& state,const std::string& access) {
     shell(c,Screen::GitHub);

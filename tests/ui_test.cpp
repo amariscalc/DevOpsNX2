@@ -20,7 +20,7 @@ int main() {
     assert(nav_at(30,148)==-1 && nav_at(30,152)==1);
     assert(nav_at(100,194)==2 && nav_at(100,236)==3);
     assert(nav_at(100,278)==4 && nav_at(100,320)==5 && nav_at(100,362)==6);
-    assert(nav_at(236,355)==-1 && nav_at(100,404)==-1);
+    assert(nav_at(236,355)==-1 && nav_at(100,404)==7 && nav_at(100,446)==-1);
     assert(dashboard_at(268,302)==0 && dashboard_at(1255,371)==0);
     assert(dashboard_at(268,384)==1 && dashboard_at(768,384)==2);
     assert(dashboard_at(268,506)==3 && dashboard_at(768,506)==4);
@@ -44,6 +44,10 @@ int main() {
     draw_jobs(c,"demo-owner/demo-repo",gh.workflows.items.front(),jobs,0,0);
     draw_jobs(c,"demo-owner/demo-repo",gh.workflows.items.front(),jobs,99,99);
 
+    ClusterBrowser cluster;cluster.replace(demo_cluster());
+    draw_cluster(c,cluster,"Fictional data / no network");
+    cluster.move_kind(1);draw_cluster(c,cluster,"Demo");
+    cluster.replace({});draw_cluster(c,cluster,"No data");
     draw_dashboard(c,0,DashboardState{});
     draw_dashboard(c,3,DashboardState{true,true,true,16,false,std::string(32,'W'),"OpenShift","Production"});
     std::deque<Entry> log{{"A long line of terminal output",ink}};
