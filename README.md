@@ -31,7 +31,7 @@ All screenshots are desktop renders created using the native C++ framebuffer ren
 | <img src="docs/screenshots/terminal.png" width="640" alt="Native terminal with profile context"> | <img src="docs/screenshots/profiles.png" width="640" alt="Connection profile list"> |
 | <img src="docs/screenshots/command-palette.png" width="640" alt="Command palette"> | <img src="docs/screenshots/environments.png" width="640" alt="Environment category manager"> |
 
-Profiles store names, provider, environment, optional hostname and port, never credentials. The three default categories are persistent; custom categories can be added, renamed, colored and marked critical. Production remains critical. Categories organize profiles and do not assign permissions on the remote system.
+Profiles store names, provider, environment, optional hostname and port, and optional non-secret cloud setup (AWS region or Azure tenant/client IDs), never credentials. The three default categories are persistent; custom categories can be added, renamed, colored and marked critical. Production remains critical. Categories organize profiles and do not assign permissions on the remote system.
 
 ## OpenShift and Kubernetes
 
@@ -152,11 +152,11 @@ Only include inventory metadata you are authorized to keep on microSD. Do not co
 
 <img src="docs/screenshots/cloud-preflight-result.png" width="1000" alt="Illustrative HTTPS transport response with no sign-in">
 
-Activate a matching cloud profile and press A in Cloud. For AWS, X sets a supported public-partition IAM Identity Center region. For Azure, X sets the tenant GUID and Y sets an approved application client GUID; these are optional for the public transport check and checked only for syntax. All setup fields are cleared when leaving this screen. No passwords, keys, tokens or client secrets are accepted.
+Activate a matching cloud profile and press A in Cloud. For AWS, X sets a supported public-partition IAM Identity Center region. For Azure, X sets the tenant GUID and Y sets an approved application client GUID; these are optional for the public transport check and checked only for syntax. ZR explicitly saves the non-secret setup to the selected profile; ZL clears the editable setup (ZR saves that change). Leaving the screen discards unsaved edits. Setup is restored when reopening the profile. The profile format is V3; V1/V2 files are read with empty cloud setup fields and migrated when saved. No passwords, keys, tokens or client secrets are accepted. Tenant/client IDs are not credentials but can be sensitive metadata in some organizations, so save only with permission.
 
 L/R chooses the identity or control endpoint, A explicitly sends an unauthenticated HTTPS HEAD, and B cancels or returns. The endpoints are generated from the supported AWS region list ([Identity Center](https://docs.aws.amazon.com/general/latest/gr/sso.html), [STS](https://docs.aws.amazon.com/general/latest/gr/sts.html)) or fixed public Azure ([Microsoft Entra](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code), [Azure Resource Manager](https://learn.microsoft.com/en-us/cli/azure/azure-cli-endpoints)). There is no custom URL, proxy, redirect following, credential exchange, account discovery or resource operation. The same CA verification, async DNS and timeouts as the diagnostics module apply.
 
-An HTTP response, including a 401/403/404 or redirect, can show successful HTTPS transport but not successful authentication, tenant validation, API capability or permissions. The UI always labels the session Not signed in. AWS Identity Center client registration and Azure administrator-approved public-client sign-in remain future work.
+Each endpoint keeps its own result for the current screen; editing setup or leaving the screen clears both. No automatic checks are scheduled. An HTTP response, including a 401/403/404 or redirect, can show successful HTTPS transport but not successful authentication, tenant validation, API capability or permissions. The UI always labels the session Not signed in. AWS Identity Center client registration and Azure administrator-approved public-client sign-in remain future work.
 
 ## Diagnostics and SSH
 
@@ -309,7 +309,7 @@ Open the Connection profiles card on the dashboard or press Minus in the termina
 
 Press ZL in the connection profile list. Up/Down selects a category; X creates, Y renames, L/R cycles color, A toggles critical status, ZR requests deletion of an unused custom category, B returns. Production remains critical. Reassign profiles in the profile editor before deleting their category.
 
-The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 2). It stores categories and local profile names, service, category ID, optional host and port. Active profile and filters are session-only. The profile manager does not accept credentials. Host metadata must not contain secrets or URLs. Profile labels remain 32 ASCII letters/digits/spaces/underscores/hyphens; category names are up to 48 UTF-8 bytes with Latin-1 letters supported. The first successful explicit save upgrades a legacy format 1 file. A temporary file and rename are used; failed saves leave the active in-memory store unchanged, and an invalid existing file is kept read-only. Physical microSD behavior needs validation.
+The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 3). It stores categories and local profile names, service, category ID, optional host and port, and optional non-secret cloud setup. Active profile and filters are session-only. The profile manager does not accept credentials. Host metadata must not contain secrets or URLs. Profile labels remain 32 ASCII letters/digits/spaces/underscores/hyphens; category names are up to 48 UTF-8 bytes with Latin-1 letters supported. The first successful explicit save upgrades legacy format 1 or 2 files. A temporary file and rename are used; failed saves leave the active in-memory store unchanged, and an invalid existing file is kept read-only. Physical microSD behavior needs validation.
 
 
 ## Architecture
@@ -336,7 +336,7 @@ bash tools/screenshots.sh
 python3 tools/check_nro.py dist/switch/DevOpsNX2/DevOpsNX2.nro
 ```
 
-Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, run filters and completed-step counts, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation, including AWS/Azure inventory limits, profile matching, endpoint construction and preflight cancellation. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
+Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, run filters and completed-step counts, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation, including AWS/Azure inventory limits, profile matching, endpoint construction, independent preflight results, cancellation and V1/V2 profile migration. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
 
 Optional isolated OpenSSH handshake test (OpenSSH server, ssh-keygen, Python 3 and host libssh2 required):
 
@@ -345,6 +345,19 @@ bash tests/ssh_integration.sh
 ```
 
 The test uses temporary files and an ephemeral loopback listening socket; it does not authenticate or run remote commands. No real credentials or external authenticated-cluster/identity-provider tests were used. The current environment does not provide Docker or ounce-devkit; actual NRO cross-build and hardware validation remain outstanding. Verify rendering, keyboard, TLS trust, microSD persistence, libssh2 compatibility and normal exit on physical Switch 2.
+
+### Physical-console smoke test
+
+Use disposable profiles and public HTTPS preflight targets, without real credentials.
+
+1. Build with `bash switch2.sh` and check the NRO metadata before copying the package to microSD.
+2. Launch from HBMenu; verify dashboard layout, controller navigation, software keyboard and normal exit.
+3. Create an AWS profile and an Azure profile. Edit cloud setup, save with ZR, reopen each profile and verify that the setup is restored independently.
+4. Switch between identity and control-plane preflight cards; check that each retains its own result for the current setup, including failure or cancellation.
+5. Clear the setup with ZL and save with ZR; restart and verify persistence. Back up any existing profile file before testing migration.
+6. Record firmware, build output and observed behavior, omitting account identifiers and other private data.
+
+These are proposed manual checks, not completed hardware tests.
 
 ## Roadmap
 

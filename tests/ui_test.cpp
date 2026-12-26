@@ -59,8 +59,8 @@ int main() {
     draw_cluster_detail(c,lq,detail,99);
     CloudBrowser cb;cb.replace(demo_cloud(CloudProvider::AWS));draw_cloud(c,cb,"Demo AWS","Development","Demo");
     cb.replace(demo_cloud(CloudProvider::Azure));cb.move_kind(1);draw_cloud(c,cb,"","","Demo");
-    CloudConnection cfg;cfg.profile="Demo";cfg.region="eu-west-1";draw_cloud_connection(c,cfg,CloudEndpoint::Identity,DiagnosticSnapshot{},{});
-    cfg.provider=CloudProvider::Azure;draw_cloud_connection(c,cfg,CloudEndpoint::ControlPlane,diag,{});
+    CloudConnection cfg;cfg.profile="Demo";cfg.region="eu-west-1";CloudPreflightResults checks;draw_cloud_connection(c,cfg,CloudEndpoint::Identity,checks,{});
+    cfg.provider=CloudProvider::Azure;checks.set(CloudEndpoint::ControlPlane,diag);draw_cloud_connection(c,cfg,CloudEndpoint::ControlPlane,checks,{});
     draw_dashboard(c,0,DashboardState{});
     draw_dashboard(c,3,DashboardState{true,true,true,16,false,std::string(32,'W'),"OpenShift","Production"});
     std::deque<Entry> log{{"A long line of terminal output",ink}};

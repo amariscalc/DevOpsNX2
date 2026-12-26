@@ -5,7 +5,7 @@
 #include <vector>
 namespace devops {
 struct Environment {std::string id,name; unsigned color; bool critical;};
-struct Profile { std::string name, service, environment; std::string host{}; unsigned port=0; };
+struct Profile { std::string name, service, environment; std::string host{}; unsigned port=0; std::string cloud_region{},cloud_tenant{},cloud_client{}; };
 extern const std::vector<std::string> services;
 const std::vector<Environment>& default_environments();
 const std::vector<unsigned>& environment_colors();

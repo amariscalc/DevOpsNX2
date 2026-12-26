@@ -37,13 +37,15 @@ int main(int argc,char** argv) {
     cloud.replace(approved);draw_cloud(c,cloud,"Demo cloud","Certification/Development",status);
     if(!save(c,base+"/cloud-local.ppm"))return 1;
     CloudConnection cfg;cfg.profile="Demo cloud";cfg.region="eu-west-1";
-    DiagnosticSnapshot preflight;draw_cloud_connection(c,cfg,CloudEndpoint::Identity,preflight,{});
+    DiagnosticSnapshot preflight;CloudPreflightResults checks;draw_cloud_connection(c,cfg,CloudEndpoint::Identity,checks,{});
     if(!save(c,base+"/cloud-aws-connection.ppm"))return 1;
     cfg.provider=CloudProvider::Azure;cfg.profile="Demo Azure";cfg.tenant="00000000-0000-0000-0000-000000000001";cfg.client="00000000-0000-0000-0000-000000000002";
-    draw_cloud_connection(c,cfg,CloudEndpoint::Identity,preflight,"Illustrative IDs only.");
+    draw_cloud_connection(c,cfg,CloudEndpoint::Identity,checks,"Illustrative IDs only.");
     if(!save(c,base+"/cloud-azure-connection.ppm"))return 1;
     preflight.state=CheckState::Complete;preflight.phase="Complete";preflight.http_status=401;preflight.dns_ms=24;preflight.tcp_ms=51;preflight.tls_ms=132;preflight.total_ms=183;preflight.message="Illustrative transport result / not signed in.";
-    draw_cloud_connection(c,cfg,CloudEndpoint::ControlPlane,preflight,{});
+    checks.set(CloudEndpoint::ControlPlane,preflight);
+    DiagnosticSnapshot failed;failed.state=CheckState::Failed;failed.phase="Failed";failed.message="Illustrative TLS failure / no credentials.";checks.set(CloudEndpoint::Identity,failed);
+    draw_cloud_connection(c,cfg,CloudEndpoint::ControlPlane,checks,"Illustrative transport results only.");
     if(!save(c,base+"/cloud-preflight-result.ppm"))return 1;
     ClusterBrowser cluster;
     cluster.replace(demo_cluster());
@@ -184,7 +186,7 @@ int main(int argc,char** argv) {
     diag=DiagnosticSnapshot{};diag.state=CheckState::Failed;diag.dns_ms=26;diag.tcp_ms=58;diag.total_ms=168;diag.curl_code=60;diag.phase="Failed";diag.message="Illustrative desktop result. Certificate validation failed.";
     draw_diagnostics(c,true,true,"Local IPv4: 192.0.2.20",diag);
     if(!save(c,base+"/diagnostics-failure.ppm")) return 1;
-    std::deque<Entry> log{{"DevOpsNX2 0.2.6",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.2.7",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;

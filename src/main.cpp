@@ -126,7 +126,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.2.6",green);
+    add("DevOpsNX2 0.2.7",green);
     add("Native Switch 2 DevOps workspace");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -187,7 +187,7 @@ int main() {
     if(!notice.empty()) add(notice,muted);
     bool cloud_screen=false,cloud_connection_screen=false;
     CloudConnection cloud_config;CloudEndpoint cloud_target=CloudEndpoint::Identity;
-    TlsProbe cloud_probe;
+    TlsProbe cloud_probe;CloudPreflightResults cloud_results;
     std::string cloud_connection_notice;
     CloudBrowser cloud;
     std::string cloud_notice;
@@ -197,7 +197,7 @@ int main() {
     };
     auto open_cloud=[&](){
         if(probe.active()){add("Cancel or finish HTTPS before opening cloud inventory.",muted);return;}
-        return_home=dashboard_screen;dashboard_screen=false;cloud_screen=true;cloud_connection_screen=false;cloud_config={};cloud_probe.clear_result();
+        return_home=dashboard_screen;dashboard_screen=false;cloud_screen=true;cloud_connection_screen=false;cloud_config={};cloud_probe.clear_result();cloud_results.clear();
         const auto* p=cloud_profile();cloud.replace(demo_cloud(p&&p->service=="Azure"?CloudProvider::Azure:CloudProvider::AWS));
         cloud_notice="Fictional demo / no network";
     };
@@ -229,7 +229,7 @@ int main() {
             auto it=std::find(services.begin(),services.end(),draft.service);
             size_t index=it==services.end()?0:size_t(it-services.begin());
             draft.service=services[(index+services.size()+(direction>0?1:services.size()-1))%services.size()];
-            draft.port=0;
+            draft.port=0;draft.cloud_region.clear();draft.cloud_tenant.clear();draft.cloud_client.clear();
         }else if(field==2){
             const auto& envs=profiles.environments();size_t index=0;
             for(size_t i=0;i<envs.size();++i)if(envs[i].id==draft.environment)index=i;
@@ -330,7 +330,7 @@ int main() {
             if(ssh_screen) { ssh_ip.clear(); ssh_pin.clear(); ssh_result.clear(); ssh.clear_result(); }
             if(github_screen){github.clear();repo_target.clear();jobs_screen=false;job_lookup.clear();github_session.clear();auth_notice.clear();}
             if(cluster_screen){cluster.replace({});cluster_notice.clear();cluster_review.clear();cluster_login.clear();login_screen=false;live_screen=false;detail_screen=false;review_screen=false;}
-            if(cloud_screen){cloud.replace({});cloud_notice.clear();cloud_config={};cloud_connection_screen=false;cloud_probe.clear_result();}
+            if(cloud_screen){cloud.replace({});cloud_notice.clear();cloud_config={};cloud_connection_screen=false;cloud_probe.clear_result();cloud_results.clear();}
             profile_screen=catalog_screen=ssh_screen=diagnostics_screen=palette_screen=github_screen=cluster_screen=cloud_screen=false;
             if(touch_nav==0) dashboard_screen=true;
             else open_tool(touch_nav-1);
@@ -353,8 +353,9 @@ int main() {
                 if(cloud_probe.active()){
                     if(buttons&HidNpadButton_B)cloud_probe.cancel(lines);
                     else cloud_probe.tick(lines);
+                    cloud_results.set(cloud_target,cloud_probe.snapshot());
                 }else if(buttons&HidNpadButton_B){
-                    cloud_connection_screen=false;cloud_config={};cloud_probe.clear_result();cloud_connection_notice.clear();
+                    cloud_connection_screen=false;cloud_config={};cloud_probe.clear_result();cloud_results.clear();cloud_connection_notice.clear();
                 }else if(buttons&(HidNpadButton_L|HidNpadButton_R)){
                     cloud_target=cloud_target==CloudEndpoint::Identity?CloudEndpoint::ControlPlane:CloudEndpoint::Identity;cloud_probe.clear_result();
                 }else if(buttons&HidNpadButton_X){
@@ -363,22 +364,36 @@ int main() {
                         std::string value;
                         if(keyboard(value,cloud_config.provider==CloudProvider::AWS?"IAM Identity Center region (no credentials)":"Entra tenant ID (GUID, no credentials)",64)){
                             bool valid=cloud_config.provider==CloudProvider::AWS?valid_cloud_region(value):valid_cloud_guid(value);
-                            if(valid){if(cloud_config.provider==CloudProvider::AWS)cloud_config.region=value;else cloud_config.tenant=value;cloud_probe.clear_result();cloud_connection_notice="Configuration set / RAM only.";}
+                            if(valid){if(cloud_config.provider==CloudProvider::AWS)cloud_config.region=value;else cloud_config.tenant=value;cloud_probe.clear_result();cloud_results.clear();cloud_connection_notice="Configuration edited / ZR saves.";}
                             else cloud_connection_notice="Invalid or unsupported configuration.";
                         }
                     }
                 }else if(buttons&HidNpadButton_Y&&cloud_config.provider==CloudProvider::Azure){
                     std::string value;
                     if(!cloud_config.profile.empty()&&keyboard(value,"Approved application client ID (GUID, no credentials)",36)){
-                        if(valid_cloud_guid(value)){cloud_config.client=value;cloud_probe.clear_result();cloud_connection_notice="Client ID set / RAM only.";}
+                        if(valid_cloud_guid(value)){cloud_config.client=value;cloud_probe.clear_result();cloud_results.clear();cloud_connection_notice="Client ID edited / ZR saves.";}
                         else cloud_connection_notice="Invalid client ID.";
                     }
+                }else if(buttons&HidNpadButton_ZL){
+                    cloud_config.region.clear();cloud_config.tenant.clear();cloud_config.client.clear();cloud_results.clear();cloud_probe.clear_result();
+                    cloud_connection_notice="Configuration cleared / ZR saves.";
+                }else if(buttons&HidNpadButton_ZR){
+                    auto next=profiles;bool saved=false;cloud_connection_notice.clear();
+                    for(size_t n=0;n<next.items().size();++n){
+                        auto item=next.items()[n];
+                        if(item.name!=cloud_config.profile||item.service!=cloud_provider_name(cloud_config.provider))continue;
+                        item.cloud_region=cloud_config.region;item.cloud_tenant=cloud_config.tenant;item.cloud_client=cloud_config.client;
+                        if(next.upsert(n,item,cloud_connection_notice)){saved=save_profiles(next);if(!saved)cloud_connection_notice=notice;}
+                        break;
+                    }
+                    if(saved)cloud_connection_notice="Non-secret setup saved locally.";
+                    else if(cloud_connection_notice.empty())cloud_connection_notice="Select a matching writable profile.";
                 }else if(buttons&HidNpadButton_A){
                     if(curl_ok&&romfs)cloud_probe.start_cloud(cloud_config,cloud_target,"romfs:/ca-bundle.pem",lines);
                     else cloud_probe.unavailable("Socket, curl or ROMFS unavailable.");
-                    cloud_connection_notice.clear();
+                    cloud_results.set(cloud_target,cloud_probe.snapshot());cloud_connection_notice.clear();
                 }
-                if(cloud_connection_screen)draw_cloud_connection(canvas,cloud_config,cloud_target,cloud_probe.snapshot(),cloud_connection_notice);
+                if(cloud_connection_screen)draw_cloud_connection(canvas,cloud_config,cloud_target,cloud_results,cloud_connection_notice);
                 else {const auto* profile=cloud_profile();draw_cloud(canvas,cloud,profile?profile->name:"",profile?profiles.environment_name(profile->environment):"",cloud_notice);}
                 present();SDL_Delay(16);continue;
             }
@@ -393,8 +408,8 @@ int main() {
                 }else if(buttons&HidNpadButton_A){
                     const auto* profile=cloud_profile();
                     cloud_config={};cloud_config.provider=p;
-                    if(profile&&profile->service==cloud_provider_name(p))cloud_config.profile=profile->name;
-                    cloud_target=CloudEndpoint::Identity;cloud_probe.clear_result();cloud_connection_notice.clear();cloud_connection_screen=true;
+                    if(profile&&profile->service==cloud_provider_name(p)){cloud_config.profile=profile->name;cloud_config.region=profile->cloud_region;cloud_config.tenant=profile->cloud_tenant;cloud_config.client=profile->cloud_client;}
+                    cloud_target=CloudEndpoint::Identity;cloud_probe.clear_result();cloud_results.clear();cloud_connection_notice.clear();cloud_connection_screen=true;
                 }else if(buttons&HidNpadButton_X){
                     const auto* profile=cloud_profile();
                     CloudSnapshot next;
@@ -405,7 +420,7 @@ int main() {
                 else if(buttons&HidNpadButton_Up)cloud.move(-1);
                 else if(buttons&HidNpadButton_Down)cloud.move(1);
                 const auto* profile=cloud_profile();
-                if(cloud_connection_screen)draw_cloud_connection(canvas,cloud_config,cloud_target,cloud_probe.snapshot(),cloud_connection_notice);
+                if(cloud_connection_screen)draw_cloud_connection(canvas,cloud_config,cloud_target,cloud_results,cloud_connection_notice);
                 else draw_cloud(canvas,cloud,profile?profile->name:"",profile?profiles.environment_name(profile->environment):"",cloud_notice);
             }
             present();SDL_Delay(16);continue;

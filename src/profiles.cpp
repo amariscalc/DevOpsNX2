@@ -1,4 +1,5 @@
 #include "profiles.hpp"
+#include "cloud_connection.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
@@ -105,6 +106,11 @@ bool valid_profile(const Profile& p, std::string& error) {
         error="Unsupported service or environment.";return false;
     }
     if(!valid_host(p.host)||p.port>65535){error="Host only (DNS or IPv4), port 1-65535 or default.";return false;}
+    if((!p.cloud_region.empty()&&(p.service!="AWS"||!valid_cloud_region(p.cloud_region)))||
+       (!p.cloud_tenant.empty()&&(p.service!="Azure"||!valid_cloud_guid(p.cloud_tenant)))||
+       (!p.cloud_client.empty()&&(p.service!="Azure"||!valid_cloud_guid(p.cloud_client)))){
+        error="Invalid or mismatched cloud configuration.";return false;
+    }
     error.clear();return true;
 }
 const Environment* ProfileStore::environment(const std::string& id)const{
@@ -163,7 +169,8 @@ bool ProfileStore::load(const std::string& path,std::string& error){
     if(!f){if(errno==ENOENT)return true;writable_=false;error="Unable to open profile file.";return false;}
     char header[64];bool ok=std::fgets(header,sizeof(header),f)!=nullptr;
     bool old=ok&&std::string(header)=="DEVOPSNX2-PROFILES-1\n";
-    ok=ok&&(old||std::string(header)=="DEVOPSNX2-PROFILES-2\n");
+    const bool v3=ok&&std::string(header)=="DEVOPSNX2-PROFILES-3\n";
+    ok=ok&&(old||v3||std::string(header)=="DEVOPSNX2-PROFILES-2\n");
     ProfileStore parsed;if(!old)parsed.environments_.clear();
     while(ok){
         std::string row;int c=0;
@@ -182,21 +189,22 @@ bool ProfileStore::load(const std::string& path,std::string& error){
                (n<3&&a[1]!=defaults[n].id)||(n>=3&&a[1].rfind("custom-",0)!=0)||
                (a[1]=="prod"&&!critical)||parsed.environment(a[1])||std::any_of(parsed.environments_.begin(),parsed.environments_.end(),[&](const Environment& e){return e.name==a[2];})||!parsed.items_.empty()){ok=false;break;}
             parsed.environments_.push_back({a[1],a[2],color,critical!=0});
-        }else if(a.size()==6&&a[0]=="P"){
-            unsigned port=0;ok=number(a[5],port,65535)&&parsed.upsert(parsed.items_.size(),{a[1],a[2],a[3],a[4],port},error);
+        }else if(a[0]=="P"&&a.size()==(v3?9u:6u)){
+            unsigned port=0;ok=number(a[5],port,65535);
+            if(ok){Profile p{a[1],a[2],a[3],a[4],port};if(v3){p.cloud_region=a[6];p.cloud_tenant=a[7];p.cloud_client=a[8];}ok=parsed.upsert(parsed.items_.size(),p,error);}
         }else ok=false;
     }
     std::fclose(f);
     if(!ok||parsed.environments_.size()<3){writable_=false;error="Invalid profile file; original preserved. No profiles loaded.";return false;}
-    *this=std::move(parsed);error=old?"Legacy profiles migrated in memory; save to upgrade.":"";return true;
+    *this=std::move(parsed);error=!v3?"Legacy profiles migrated in memory; save to upgrade.":"";return true;
 }
 bool ProfileStore::save(const std::string& path,std::string& error)const{
     if(!writable_){error="Profile file is read-only.";return false;}
     const auto temp=path+".tmp";FILE* f=std::fopen(temp.c_str(),"wb");
     if(!f){error="Unable to write profile file.";return false;}
-    bool ok=std::fputs("DEVOPSNX2-PROFILES-2\n",f)>=0;
+    bool ok=std::fputs("DEVOPSNX2-PROFILES-3\n",f)>=0;
     for(const auto& e:environments_)if(std::fprintf(f,"E\t%s\t%s\t%u\t%u\n",e.id.c_str(),e.name.c_str(),e.color,unsigned(e.critical))<0)ok=false;
-    for(const auto& p:items_)if(std::fprintf(f,"P\t%s\t%s\t%s\t%s\t%u\n",p.name.c_str(),p.service.c_str(),p.environment.c_str(),p.host.c_str(),p.port)<0)ok=false;
+    for(const auto& p:items_)if(std::fprintf(f,"P\t%s\t%s\t%s\t%s\t%u\t%s\t%s\t%s\n",p.name.c_str(),p.service.c_str(),p.environment.c_str(),p.host.c_str(),p.port,p.cloud_region.c_str(),p.cloud_tenant.c_str(),p.cloud_client.c_str())<0)ok=false;
     if(std::fflush(f)!=0)ok=false;
     if(std::fclose(f)!=0)ok=false;
     if(!ok||std::rename(temp.c_str(),path.c_str())!=0){std::remove(temp.c_str());error="Profile save failed; existing file preserved.";return false;}

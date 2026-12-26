@@ -41,5 +41,10 @@ int main(int argc,char** argv){
     cfg.tenant="00000000-0000-0000-0000-000000000001";cfg.client="00000000-0000-0000-0000-000000000002";
     assert(cloud_config_ready(cfg)&&!valid_cloud_guid("00000000-0000-0000-0000-000000000000")&&!valid_cloud_guid("https://example.invalid"));
     cfg.profile.clear();assert(cloud_endpoint(cfg,CloudEndpoint::Identity).empty());
+    CloudPreflightResults results;DiagnosticSnapshot r;r.state=CheckState::Complete;r.http_status=401;
+    results.set(CloudEndpoint::Identity,r);r.state=CheckState::Failed;results.set(CloudEndpoint::ControlPlane,r);
+    assert(results.get(CloudEndpoint::Identity).state==CheckState::Complete&&results.get(CloudEndpoint::Identity).http_status==401);
+    assert(results.get(CloudEndpoint::ControlPlane).state==CheckState::Failed);
+    results.clear();assert(results.get(CloudEndpoint::Identity).state==CheckState::Idle&&results.get(CloudEndpoint::ControlPlane).state==CheckState::Idle);
     std::cout<<"Cloud inventory: profile binding, bounded imports, row validation and navigation passed\n";
 }

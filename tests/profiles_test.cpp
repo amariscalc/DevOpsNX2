@@ -13,9 +13,11 @@ int main(int argc,char** argv) {
     check(!s.upsert(1,{"bad\tname","SSH","dev"},error));
     check(!s.upsert(1,{"Other","invalid","dev"},error));
     check(!s.upsert(1,{"Other","SSH","invalid"},error));
+    Profile cloud=s.items()[0];cloud.cloud_region="eu-west-1";check(s.upsert(0,cloud,error));
+    Profile invalid=cloud;invalid.cloud_tenant="00000000-0000-0000-0000-000000000001";check(!s.upsert(0,invalid,error));
     check(s.save(path,error));
     ProfileStore loaded; check(loaded.load(path,error));
-    check(loaded.items().size()==1 && loaded.items()[0].name=="Lab AWS");
+    check(loaded.items().size()==1 && loaded.items()[0].name=="Lab AWS" && loaded.items()[0].cloud_region=="eu-west-1");
     check(loaded.upsert(0,{"Lab OpenShift","OpenShift","dev"},error));
     check(loaded.save(path,error)); check(s.load(path,error));
     check(s.items()[0].service=="OpenShift");
@@ -53,6 +55,14 @@ int main(int argc,char** argv) {
     check(restored.items().back().host=="tools.example.invalid");
     check(!restored.upsert(0,{"Bad","GitHub","dev","https://user:pass@example.invalid",443},error));
     check(restored.erase(restored.items().size()-1));check(restored.erase_environment(3,error));
+    ProfileStore cloudstore;
+    Profile az{"Azure demo","Azure","dev"};az.cloud_tenant="00000000-0000-0000-0000-000000000001";az.cloud_client="00000000-0000-0000-0000-000000000002";
+    check(cloudstore.upsert(0,az,error)&&cloudstore.save(path,error));
+    check(restored.load(path,error)&&restored.items()[0].cloud_tenant==az.cloud_tenant&&restored.items()[0].cloud_client==az.cloud_client);
+    az.cloud_tenant="invalid";check(!cloudstore.upsert(0,az,error));
+    // Use exact default colors for the V2 fixture.
+    { std::ofstream out(path,std::ios::binary);out<<"DEVOPSNX2-PROFILES-2\n";for(const auto& e:default_environments())out<<"E\t"<<e.id<<"\t"<<e.name<<"\t"<<e.color<<"\t"<<e.critical<<"\n";out<<"P\tLegacy AWS\tAWS\tdev\t\t0\n"; }
+    ProfileStore v2;check(v2.load(path,error)&&v2.items()[0].cloud_region.empty()&&v2.items()[0].name=="Legacy AWS");
     { std::ofstream out(path,std::ios::binary);out<<"DEVOPSNX2-PROFILES-1\nLegacy\tAWS\tStaging\n"; }
     ProfileStore migrated;check(migrated.load(path,error)&&migrated.items().at(0).environment=="pre");
     { std::ofstream out(path,std::ios::binary); out<<"DEVOPSNX2-PROFILES-1\n"<<"bad\0row\n"; }

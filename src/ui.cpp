@@ -78,7 +78,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
     c.text(887,32,"@amariscalc",cyan,Font::Body,155);
-    badge(c,1058,25,"v0.2.6",ink,raised);
+    badge(c,1058,25,"v0.2.7",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters","Cloud"};
@@ -241,7 +241,8 @@ void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
     }
     hints(c,{{"D-pad","Navigate"},{ "A","Open"},{"X","GitHub"},{"Y","Clusters"},{ "Touch","Select a section"},{"+","Exit"}});
 }
-void draw_cloud_connection(Canvas& c,const CloudConnection& cfg,CloudEndpoint endpoint,const DiagnosticSnapshot& r,const std::string& notice){
+void draw_cloud_connection(Canvas& c,const CloudConnection& cfg,CloudEndpoint endpoint,const CloudPreflightResults& results,const std::string& notice){
+    const auto& r=results.get(endpoint);
     shell(c,Screen::Cloud);
     section(c,std::string(cloud_provider_name(cfg.provider))+" connection","Public cloud / HTTPS preflight only / no sign-in");
     field(c,268,175,488,"ACTIVE PROFILE",cfg.profile.empty()?"No matching profile":cfg.profile,false);
@@ -256,7 +257,10 @@ void draw_cloud_connection(Canvas& c,const CloudConnection& cfg,CloudEndpoint en
     const CloudEndpoint choices[]={CloudEndpoint::Identity,CloudEndpoint::ControlPlane};
     for(size_t n=0;n<2;++n){
         int x=268+500*int(n);bool on=choices[n]==endpoint;
-        focus(c,x,335,488,47,on);c.text(x+14,347,cloud_endpoint_label(cfg.provider,choices[n]),on?cyan:muted,Font::Body,460);
+        focus(c,x,335,488,47,on);c.text(x+14,347,cloud_endpoint_label(cfg.provider,choices[n]),on?cyan:muted,Font::Body,342);
+        auto state=results.get(choices[n]).state;
+        const char* label=state==CheckState::Complete?"HTTPS OK":state==CheckState::Running?"Checking":state==CheckState::Failed?"Failed":state==CheckState::Cancelled?"Cancelled":state==CheckState::Unavailable?"Unavailable":"Not checked";
+        c.text(x+350,349,label,state==CheckState::Complete?green:state==CheckState::Failed?red:muted,Font::Small,126);
     }
     block(c,268,392,988,70);
     c.text(282,400,"FIXED PROVIDER HTTPS TARGET",muted,Font::Small,950);
@@ -273,8 +277,11 @@ void draw_cloud_connection(Canvas& c,const CloudConnection& cfg,CloudEndpoint en
     c.text(282,584,notice.empty()?(r.message.empty()?"A checks transport only. No account or resource access is tested.":r.message):notice,muted,Font::Small,950);
     c.text(282,609,cloud_config_ready(cfg)?"Configuration format valid / authentication not implemented":"Configuration incomplete / no credentials accepted",muted,Font::Small,950);
     if(busy)hints(c,{{"B","Cancel"},{"+","Exit"}});
-    else if(cfg.provider==CloudProvider::AWS)hints(c,{{"X","Region"},{"L/R","Endpoint"},{"A","Check HTTPS"},{"B","Inventory"},{"+","Exit"}});
-    else hints(c,{{"X","Tenant"},{"Y","Client ID"},{"L/R","Endpoint"},{"A","Check HTTPS"},{"B","Inventory"},{"+","Exit"}});
+    else {
+        if(cfg.provider==CloudProvider::AWS)hints(c,{{"X","Region"},{"L/R","Endpoint"},{"A","Check HTTPS"}},649);
+        else hints(c,{{"X","Tenant"},{"Y","Client ID"},{"L/R","Endpoint"},{"A","Check HTTPS"}},649);
+        hints(c,{{"ZL","Clear setup"},{"ZR","Save setup"},{"B","Inventory"},{"+","Exit"}},684);
+    }
 }
 void draw_cloud(Canvas& c,const CloudBrowser& b,const std::string& active,const std::string& environment,const std::string& notice){
     shell(c,Screen::Cloud);
