@@ -27,6 +27,17 @@ int main(int argc,char** argv){
     CloudBrowser b;b.replace(demo_cloud(CloudProvider::AWS));assert(b.snapshot().demo&&b.rows().size()==6);
     b.move_kind(1);assert(b.rows().size()==2);b.move(1);assert(b.selected()==1);b.move_kind(1);assert(b.rows().size()==1&&b.selected()==0);
     b.replace(demo_cloud(CloudProvider::Azure));assert(b.rows().size()==6&&b.snapshot().provider==CloudProvider::Azure);
+    b.move(-1);assert(b.selected()==5);
+    assert(b.search("WEST")&&b.rows().size()==6&&b.selected()==0);
+    b.next_state();assert(b.rows().size()==1&&b.rows()[0]->name=="demo-db");
+    assert(b.search("DEMO-DB")&&b.rows().size()==1);
+    assert(!b.search("bad value")&&!b.search(std::string(97,'x'))&&b.query()=="DEMO-DB");
+    b.move_kind(1);b.move(-1);assert(b.rows().empty()&&b.selected()==0);
+    b.reset_filters();assert(!b.filtered()&&b.rows().size()==6);
+    for(int i=0;i<7;++i)b.next_state();
+    assert(!b.filtered()&&b.search("api")&&b.rows().size()==1);
+    assert(b.search("")&&b.rows().size()==6);
+    b.search("db");b.next_state();b.replace(demo_cloud(p));assert(!b.filtered());
     assert(parse_cloud_inventory(header,p,"Demo cloud",s,notice)&&s.items.empty());
     b.replace(s);b.move(1);assert(b.rows().empty()&&b.selected()==0);
     CloudConnection cfg;cfg.profile="Demo cloud";cfg.region="eu-west-1";

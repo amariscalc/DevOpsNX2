@@ -139,7 +139,7 @@ void ClusterLogin::begin(const std::string& url,const char* ca,LoginPhase phase,
     auto* h=curl_slist_append(headers_,post.empty()?"X-CSRF-Token: 1":"Content-Type: application/x-www-form-urlencoded");
     if(!h){fail("Unable to initialize login headers.");return;}headers_=h;
     CURLcode rc=CURLE_OK;auto opt=[&](CURLoption k,auto v){if(rc==CURLE_OK)rc=curl_easy_setopt(easy_,k,v);};
-    opt(CURLOPT_URL,url.c_str());opt(CURLOPT_HTTPHEADER,headers_);opt(CURLOPT_USERAGENT,"DevOpsNX2/0.2.7");
+    opt(CURLOPT_URL,url.c_str());opt(CURLOPT_HTTPHEADER,headers_);opt(CURLOPT_USERAGENT,"DevOpsNX2/0.2.8");
     if(!post.empty()){payload_=post;opt(CURLOPT_POST,1L);opt(CURLOPT_POSTFIELDS,payload_.c_str());opt(CURLOPT_POSTFIELDSIZE,long(payload_.size()));}
     else opt(CURLOPT_HTTPGET,1L);
     if(password){opt(CURLOPT_HTTPAUTH,long(CURLAUTH_BASIC));opt(CURLOPT_USERNAME,username_.c_str());opt(CURLOPT_PASSWORD,password);}

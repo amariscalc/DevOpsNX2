@@ -82,7 +82,7 @@ void ClusterReview::begin(const std::string& url,const char* ca){
     auto opt=[&](CURLoption k,auto v){if(rc==CURLE_OK)rc=curl_easy_setopt(easy_,k,v);};
     opt(CURLOPT_URL,url.c_str());
     if(listing_)opt(CURLOPT_HTTPGET,1L);else{opt(CURLOPT_POST,1L);opt(CURLOPT_POSTFIELDS,payload_.c_str());opt(CURLOPT_POSTFIELDSIZE,long(payload_.size()));}
-    opt(CURLOPT_HTTPHEADER,headers_);opt(CURLOPT_USERAGENT,"DevOpsNX2/0.2.7");
+    opt(CURLOPT_HTTPHEADER,headers_);opt(CURLOPT_USERAGENT,"DevOpsNX2/0.2.8");
     opt(CURLOPT_HTTPAUTH,long(CURLAUTH_BEARER));opt(CURLOPT_XOAUTH2_BEARER,token_.data());
     opt(CURLOPT_VERBOSE,0L);opt(CURLOPT_SSL_VERIFYPEER,1L);opt(CURLOPT_SSL_VERIFYHOST,2L);
     opt(CURLOPT_SSLVERSION,CURL_SSLVERSION_TLSv1_2);opt(CURLOPT_CAINFO,ca);

@@ -1,5 +1,6 @@
 #include "cloud_inventory.hpp"
 #include <algorithm>
+#include <iterator>
 #include <fstream>
 #include <sstream>
 #include <utility>
@@ -18,7 +19,14 @@ bool label(const std::string& s,size_t limit){
     for(unsigned char c:s)if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'))return false;
     return true;
 }
-bool state_ok(const std::string& s){return s=="Available"||s=="Running"||s=="Stopped"||s=="Pending"||s=="Failed"||s=="Unknown";}
+constexpr const char* states[]={"All","Failed","Pending","Stopped","Running","Available","Unknown"};
+bool state_ok(const std::string& s){
+    return std::find(std::begin(states)+1,std::end(states),s)!=std::end(states);
+}
+std::string fold(std::string s){
+    for(char& c:s)if(c>='A'&&c<='Z')c+='a'-'A';
+    return s;
+}
 size_t cycle(size_t i,size_t count,int delta){return count?(i+count+(delta<0?count-1:1))%count:0;}
 }
 bool parse_cloud_inventory(const std::string& data,CloudProvider p,const std::string& profile,CloudSnapshot& out,std::string& notice){
@@ -57,12 +65,28 @@ CloudSnapshot demo_cloud(CloudProvider p){
     parse_cloud_inventory("DEVOPSNX2_CLOUD_V1\t"+std::string(cloud_provider_name(p))+"\tDemo\n"+rows,p,"Demo",s,notice);
     s.demo=true;return s;
 }
-void CloudBrowser::replace(CloudSnapshot s){data_=std::move(s);kind_=selected_=0;}
+void CloudBrowser::replace(CloudSnapshot s){data_=std::move(s);reset_filters();}
+void CloudBrowser::reset_filters(){query_.clear();kind_=state_=selected_=0;}
+bool CloudBrowser::search(const std::string& value){
+    if(!value.empty()&&!label(value,96))return false;
+    query_=value;
+    selected_=0;
+    return true;
+}
+const char* CloudBrowser::state() const{return states[state_];}
+void CloudBrowser::next_state(){state_=cycle(state_,std::size(states),1);selected_=0;}
 void CloudBrowser::move_kind(int delta){kind_=cycle(kind_,cloud_kinds(data_.provider).size(),delta);selected_=0;}
 void CloudBrowser::move(int delta){selected_=cycle(selected_,rows().size(),delta);}
 std::vector<const CloudResource*> CloudBrowser::rows() const{
     auto kinds=cloud_kinds(data_.provider);std::vector<const CloudResource*> out;
-    for(const auto& item:data_.items)if(kind_==0||item.kind==kinds[kind_])out.push_back(&item);
+    const auto term=fold(query_);
+    for(const auto& item:data_.items){
+        if(kind_ && item.kind!=kinds[kind_])continue;
+        if(state_ && item.state!=state())continue;
+        if(!term.empty() && fold(item.name).find(term)==std::string::npos &&
+           fold(item.location).find(term)==std::string::npos)continue;
+        out.push_back(&item);
+    }
     return out;
 }
 }

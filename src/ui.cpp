@@ -78,7 +78,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
     c.text(887,32,"@amariscalc",cyan,Font::Body,155);
-    badge(c,1058,25,"v0.2.7",ink,raised);
+    badge(c,1058,25,"v0.2.8",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters","Cloud"};
@@ -307,8 +307,10 @@ void draw_cloud(Canvas& c,const CloudBrowser& b,const std::string& active,const 
     }
     block(c,268,378,630,254);block(c,908,378,348,254);
     c.text(283,389,"RESOURCES / "+std::to_string(rows.size())+" of "+std::to_string(s.items.size()),muted,Font::Small,570);
+    c.text(547,389,std::string("State   ")+b.state(),accent,Font::Small,170);
+    c.text(735,389,rows.empty()?"":("Page "+std::to_string(b.selected()/4+1)+" / "+std::to_string((rows.size()+3)/4)),muted,Font::Small,145);
     c.text(923,389,"SELECTED RESOURCE",muted,Font::Small,310);
-    if(rows.empty())paragraph(c,283,430,595,"No rows for this kind in the local file.",muted,3);
+    if(rows.empty())paragraph(c,283,430,595,b.filtered()?"No matches. Press B to clear all filters.":"This inventory is empty.",muted,3);
     const size_t selected=b.selected();
     for(size_t i=(selected/4)*4;i<rows.size()&&i<(selected/4)*4+4;++i){
         int y=415+int(i-(selected/4)*4)*46;const auto& r=*rows[i];
@@ -327,8 +329,11 @@ void draw_cloud(Canvas& c,const CloudBrowser& b,const std::string& active,const 
         c.text(923,549,"Offline / not verified",muted,Font::Small,310);
         c.text(923,584,std::to_string(selected+1)+" / "+std::to_string(rows.size())+" visible rows",muted,Font::Small,310);
     }else paragraph(c,923,430,310,"No resource selected.",muted,2);
-    c.text(283,605,notice.empty()?"X loads an approved local TSV. Y resets demo.":notice,muted,Font::Small,610);
-    hints(c,{{"Left/Right","Provider"},{"L/R","Kind"},{"Up/Down","Select"},{"A","Connection"},{"X","Load TSV"},{"Y","Demo"},{"B","Back"},{"+","Exit"}});
+    const auto search=b.query().empty()?"Search by name or location":"Search   "+b.query();
+    c.text(283,605,search,b.query().empty()?muted:cyan,Font::Small,600);
+    hints(c,{{"Left/Right","Provider"},{"L/R","Kind"},{"Up/Down","Select"},{"ZL","Search"},{"ZR","State"}},649);
+    hints(c,{{"A","Connection"},{"X","Load TSV"},{"Y","Demo"},{"B",b.filtered()?"Clear filters":"Back"},{"+","Exit"}},684);
+    c.text(880,650,notice,amber,Font::Small,375);
 }
 void draw_cluster(Canvas& c,const ClusterBrowser& browser,const std::string& notice){
     shell(c,Screen::Cluster);

@@ -135,6 +135,10 @@ The Actions view displays up to five recent runs (first page), selected run stat
 
 Open Cloud from the dashboard, sidebar or the `cloud` command. Left/Right changes provider (resets to fictional demo); L/R changes resource kind and Up/Down selects a resource. Y restores the fictional demo. To load your own approved offline inventory, first activate an AWS or Azure connection in Connections, then open the matching provider and press X.
 
+Press **ZL** to find a resource by part of its name or location. Matching ignores ASCII case. **ZR** cycles through reported states, starting with Failed. Both filters work together with the selected resource kind. The counter shows matches across the entire loaded inventory, with four rows per page. Press **B** to clear active filters, then **B** again to leave. Loading a new inventory resets the filters. Searches stay in memory and make no network requests.
+
+<img src="docs/screenshots/cloud-filtered.png" width="1000" alt="Azure demo filtered to failed resources in locations containing west">
+
 Copy a reviewed tab-separated file to `sdmc:/switch/DevOpsNX2/aws.tsv` or `sdmc:/switch/DevOpsNX2/azure.tsv`. The first line is `DEVOPSNX2_CLOUD_V1<TAB>provider<TAB>exact profile name`. Each subsequent row is `kind<TAB>name<TAB>location<TAB>state` (literal tabs, no header). Example files: [AWS](docs/examples/aws.tsv), [Azure](docs/examples/azure.tsv). Adapt the profile label to your active connection.
 
 - AWS kinds: EC2, EKS, RDS, S3, Lambda.

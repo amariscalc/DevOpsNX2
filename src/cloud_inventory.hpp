@@ -20,6 +20,12 @@ CloudSnapshot demo_cloud(CloudProvider);
 class CloudBrowser {
 public:
     void replace(CloudSnapshot);
+    bool search(const std::string&);
+    void next_state();
+    void reset_filters();
+    const std::string& query() const{return query_;}
+    const char* state() const;
+    bool filtered() const{return kind_||state_||!query_.empty();}
     void move_kind(int);
     void move(int);
     size_t kind_index() const{return kind_;}
@@ -28,6 +34,8 @@ public:
     std::vector<const CloudResource*> rows() const;
 private:
     CloudSnapshot data_;
+    std::string query_;
+    size_t state_=0;
     size_t kind_=0,selected_=0;
 };
 }

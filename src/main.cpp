@@ -126,7 +126,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.2.7",green);
+    add("DevOpsNX2 0.2.8",green);
     add("Native Switch 2 DevOps workspace");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -397,11 +397,20 @@ int main() {
                 else {const auto* profile=cloud_profile();draw_cloud(canvas,cloud,profile?profile->name:"",profile?profiles.environment_name(profile->environment):"",cloud_notice);}
                 present();SDL_Delay(16);continue;
             }
-            if(buttons&HidNpadButton_B){
+            if((buttons&HidNpadButton_B)&&!cloud.filtered()){
                 cloud.replace({});cloud_notice.clear();cloud_screen=false;dashboard_screen=return_home;draw_base();
             }else{
                 auto p=cloud.snapshot().provider;
-                if(buttons&(HidNpadButton_Left|HidNpadButton_Right)){
+                if(buttons&HidNpadButton_B){
+                    cloud.reset_filters();cloud_notice.clear();
+                }else if(buttons&HidNpadButton_ZL){
+                    std::string term;
+                    if(keyboard(term,"Find by name or location (no secrets)",96)){
+                        cloud_notice=cloud.search(term)?"":"Use letters, numbers, dots, underscores or hyphens.";
+                    }
+                }else if(buttons&HidNpadButton_ZR){
+                    cloud.next_state();cloud_notice.clear();
+                }else if(buttons&(HidNpadButton_Left|HidNpadButton_Right)){
                     cloud.replace(demo_cloud(p==CloudProvider::AWS?CloudProvider::Azure:CloudProvider::AWS));cloud_notice="Fictional demo / no network";
                 }else if(buttons&HidNpadButton_Y){
                     cloud.replace(demo_cloud(p));cloud_notice="Fictional demo / no network";
