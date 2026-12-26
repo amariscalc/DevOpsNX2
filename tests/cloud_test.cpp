@@ -63,6 +63,17 @@ int main(int argc,char** argv){
     assert(b.search("demo")&&b.inspect());b.move(1);b.close_detail();
     assert(!b.inspecting()&&b.query()=="demo"&&b.selected()==1);
     assert(b.inspect());b.replace(s);assert(!b.inspecting());
+    assert(valid_azure_group("lab-rg")&&!valid_azure_group("../other")&&!valid_azure_group("x?api-version=bad"));
+    const std::string sub="00000000-0000-0000-0000-000000000001";
+    assert(azure_group_url(sub,"lab-rg")=="https://management.azure.com/subscriptions/"+sub+"/resourceGroups/lab-rg/resources?api-version=2021-04-01&$top=50");
+    assert(azure_group_url("bad","lab").empty()&&azure_group_url(sub,"..").empty());
+    AzureReadView live;
+    assert(parse_azure_resource_page(R"({"value":[{"name":"demo","type":"Microsoft.Compute/virtualMachines","location":"westeurope","properties":{"ignored":"PRIVATE_FIXTURE"}}],"nextLink":"https://ignored.invalid/next"})",live));
+    assert(live.partial&&live.rows.size()==1&&live.rows[0].name=="demo");
+    assert(!parse_azure_resource_page(R"({"value":[{"name":"demo","type":"type","location":"west","name":"duplicate"}]})",live)&&live.rows.size()==1);
+    assert(parse_azure_resource_page(R"({"value":[]})",live)&&live.rows.empty());
+    assert(azure_token_lifetime(R"({"expires_in":3600})")==600&&azure_token_lifetime(R"({"expires_in":30})")==25);
+    assert(!azure_token_lifetime(R"({"expires_in":0})")&&!azure_token_lifetime(R"({"expires_in":60,"expires_in":90})"));
     CloudConnection cfg;cfg.profile="Demo cloud";cfg.region="eu-west-1";
     assert(cloud_config_ready(cfg));
     assert(cloud_endpoint(cfg,CloudEndpoint::Identity)=="https://oidc.eu-west-1.amazonaws.com/");

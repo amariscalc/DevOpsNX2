@@ -126,7 +126,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.3.0",green);
+    add("DevOpsNX2 0.3.1",green);
     add("Native Switch 2 DevOps workspace");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -187,6 +187,7 @@ int main() {
     if(!notice.empty()) add(notice,muted);
     bool cloud_screen=false,cloud_connection_screen=false,azure_check_screen=false;
     ClusterLogin azure_check;
+    std::string azure_subscription,azure_group;
     CloudConnection cloud_config;CloudEndpoint cloud_target=CloudEndpoint::Identity;
     TlsProbe cloud_probe;CloudPreflightResults cloud_results;
     std::string cloud_connection_notice;
@@ -354,11 +355,23 @@ int main() {
                 if(buttons&HidNpadButton_B){
                     azure_check.clear();azure_check_screen=false;
                 }else if(azure_check.busy())azure_check.tick_azure_check();
+                else if(azure_check.view().phase==LoginPhase::Ready){
+                    azure_check.tick_azure_check();
+                    if(azure_check.view().phase==LoginPhase::Ready){
+                        if(buttons&HidNpadButton_X){std::string value;if(keyboard(value,"Authorized subscription GUID",36)){azure_subscription=value;azure_check.azure_reset_results();}}
+                        else if(buttons&HidNpadButton_Y){std::string value;if(keyboard(value,"Authorized resource group name",90)){azure_group=value;azure_check.azure_reset_results();}}
+                        else if(buttons&HidNpadButton_Up)azure_check.azure_move(-1);
+                        else if(buttons&HidNpadButton_Down)azure_check.azure_move(1);
+                        else if(buttons&HidNpadButton_A)azure_check.azure_read_group(azure_subscription,azure_group,ca);
+                    }
+                }
                 else if(buttons&HidNpadButton_A){
                     if(azure_check.view().phase==LoginPhase::DeviceWaiting)azure_check.device_poll(ca);
                     else azure_check.azure_check_start(cloud_config,ca);
                 }else azure_check.tick_azure_check();
-                if(azure_check_screen)draw_azure_check(canvas,cloud_config,azure_check.view());
+                if(azure_check_screen&&(azure_check.view().phase==LoginPhase::Ready||azure_check.view().phase==LoginPhase::AzureReading))
+                    draw_azure_inventory(canvas,cloud_config,azure_subscription,azure_group,azure_check.azure_view(),azure_check.busy());
+                else if(azure_check_screen)draw_azure_check(canvas,cloud_config,azure_check.view());
                 else draw_cloud_connection(canvas,cloud_config,cloud_target,cloud_results,cloud_connection_notice);
                 present();SDL_Delay(16);continue;
             }
@@ -371,7 +384,7 @@ int main() {
                 }else if(buttons&HidNpadButton_B){
                     cloud_connection_screen=false;azure_check_screen=false;azure_check.clear();cloud_config={};cloud_probe.clear_result();cloud_results.clear();cloud_connection_notice.clear();
                 }else if(buttons&HidNpadButton_Minus&&cloud_config.provider==CloudProvider::Azure){
-                    azure_check.clear();azure_check_screen=true;
+                    azure_check.clear();azure_subscription.clear();azure_group.clear();azure_check_screen=true;
                 }else if(buttons&(HidNpadButton_L|HidNpadButton_R)){
                     cloud_target=cloud_target==CloudEndpoint::Identity?CloudEndpoint::ControlPlane:CloudEndpoint::Identity;cloud_probe.clear_result();
                 }else if(buttons&HidNpadButton_X){

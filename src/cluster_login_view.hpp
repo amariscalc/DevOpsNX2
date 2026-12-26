@@ -2,7 +2,7 @@
 #include <string>
 namespace devops {
 enum class LoginMethod { Token, Password, Device };
-enum class LoginPhase { Idle, Probing, PasswordRequired, SigningIn, DeviceStarting, DeviceWaiting, DevicePolling, Ready, Failed };
+enum class LoginPhase { Idle, Probing, PasswordRequired, SigningIn, DeviceStarting, DeviceWaiting, DevicePolling, AzureReading, Ready, Failed };
 struct LoginView {
     LoginMethod method=LoginMethod::Token;
     LoginPhase phase=LoginPhase::Idle;

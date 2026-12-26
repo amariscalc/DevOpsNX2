@@ -68,6 +68,7 @@ int main() {
     cfg.provider=CloudProvider::Azure;checks.set(CloudEndpoint::ControlPlane,diag);draw_cloud_connection(c,cfg,CloudEndpoint::ControlPlane,checks,{});
     LoginView azure_view;azure_view.method=LoginMethod::Device;
     draw_azure_check(c,cfg,azure_view);
+    AzureReadView azure_rows;azure_rows.rows.push_back({"demo","Microsoft.Compute/virtualMachines","westeurope"});draw_azure_inventory(c,cfg,"00000000-0000-0000-0000-000000000001","lab",azure_rows,false);
     azure_view.phase=LoginPhase::DeviceWaiting;azure_view.user_code="DEMO-CODE";azure_view.verification_uri="https://microsoft.com/devicelogin";
     draw_azure_check(c,cfg,azure_view);
     azure_view.phase=LoginPhase::Ready;azure_view.user_code.clear();azure_view.verification_uri.clear();

@@ -103,20 +103,21 @@ DeviceResult parse_device_token(const std::string& body,bool id,std::string& tok
     else if(ok&&!(seen&2)&&(seen&1)&&lower(type)=="bearer"&&valid_login_token(candidate.data(),candidate.size())){wipe(token);token.swap(candidate);r=DeviceResult::Token;}
     wipe(candidate);return r;
 }
-bool ClusterLogin::busy()const{return view_.phase==LoginPhase::Probing||view_.phase==LoginPhase::SigningIn||view_.phase==LoginPhase::DeviceStarting||view_.phase==LoginPhase::DevicePolling;}
+bool ClusterLogin::busy()const{return view_.phase==LoginPhase::Probing||view_.phase==LoginPhase::SigningIn||view_.phase==LoginPhase::DeviceStarting||view_.phase==LoginPhase::DevicePolling||view_.phase==LoginPhase::AzureReading;}
 void ClusterLogin::cleanup_request(){
     if(attached_)curl_multi_remove_handle(multi_,easy_);
     attached_=false;if(easy_)curl_easy_cleanup(easy_);if(multi_)curl_multi_cleanup(multi_);if(headers_)curl_slist_free_all(headers_);
     easy_=nullptr;multi_=nullptr;headers_=nullptr;wipe(body_);wipe(location_);wipe(payload_);basic_=location_seen_=false;
 }
 void ClusterLogin::clear_grant(){wipe(grant_.device_code);wipe(grant_.user_code);grant_={};wipe(view_.user_code);view_.verification_uri.clear();token_endpoint_.clear();client_.clear();}
-void ClusterLogin::clear(){cleanup_request();clear_grant();username_.clear();view_={};azure_check_=false;}
+void ClusterLogin::clear(){cleanup_request();clear_grant();username_.clear();view_={};azure_check_=false;wipe(azure_token_);azure_view_={};}
 void ClusterLogin::select(LoginMethod m){clear();view_.method=m;}
 void ClusterLogin::cancel(){auto m=view_.method;select(m);view_.message="Sign-in cancelled.";}
-void ClusterLogin::fail(const char* message){cleanup_request();clear_grant();username_.clear();view_.phase=LoginPhase::Failed;view_.message=message;}
+void ClusterLogin::fail(const char* message){cleanup_request();clear_grant();username_.clear();wipe(azure_token_);azure_view_={};view_.phase=LoginPhase::Failed;view_.message=message;}
 size_t ClusterLogin::receive(char* p,size_t n,size_t count,void* context){
-    auto& b=static_cast<ClusterLogin*>(context)->body_;
-    if(n&&count>(32768-b.size())/n)return 0;
+    auto* self=static_cast<ClusterLogin*>(context);auto& b=self->body_;
+    const size_t limit=self->view_.phase==LoginPhase::AzureReading?128*1024:32768;
+    if(b.size()>limit||(n&&count>(limit-b.size())/n))return 0;
     b.append(p,n*count);return n*count;
 }
 size_t ClusterLogin::header(char* p,size_t n,size_t count,void* context){
@@ -134,7 +135,7 @@ size_t ClusterLogin::header(char* p,size_t n,size_t count,void* context){
     }
     wipe(line);return n*count;
 }
-void ClusterLogin::begin(const std::string& url,const char* ca,LoginPhase phase,const std::string& post,const char* password){
+void ClusterLogin::begin(const std::string& url,const char* ca,LoginPhase phase,const std::string& post,const char* password,bool arm_read){
     cleanup_request();
     FILE* f=ca?std::fopen(ca,"rb"):nullptr;
     if(!f){fail("CA bundle unavailable; no sign-in request sent.");return;}
@@ -148,9 +149,10 @@ void ClusterLogin::begin(const std::string& url,const char* ca,LoginPhase phase,
     auto* h=curl_slist_append(headers_,post.empty()?"X-CSRF-Token: 1":"Content-Type: application/x-www-form-urlencoded");
     if(!h){fail("Unable to initialize login headers.");return;}headers_=h;
     CURLcode rc=CURLE_OK;auto opt=[&](CURLoption k,auto v){if(rc==CURLE_OK)rc=curl_easy_setopt(easy_,k,v);};
-    opt(CURLOPT_URL,url.c_str());opt(CURLOPT_HTTPHEADER,headers_);opt(CURLOPT_USERAGENT,"DevOpsNX2/0.3.0");
+    opt(CURLOPT_URL,url.c_str());opt(CURLOPT_HTTPHEADER,headers_);opt(CURLOPT_USERAGENT,"DevOpsNX2/0.3.1");
     if(!post.empty()){payload_=post;opt(CURLOPT_POST,1L);opt(CURLOPT_POSTFIELDS,payload_.c_str());opt(CURLOPT_POSTFIELDSIZE,long(payload_.size()));}
     else opt(CURLOPT_HTTPGET,1L);
+    if(arm_read){opt(CURLOPT_HTTPAUTH,long(CURLAUTH_BEARER));opt(CURLOPT_XOAUTH2_BEARER,azure_token_.c_str());}
     if(password){opt(CURLOPT_HTTPAUTH,long(CURLAUTH_BASIC));opt(CURLOPT_USERNAME,username_.c_str());opt(CURLOPT_PASSWORD,password);}
     opt(CURLOPT_SSL_VERIFYPEER,1L);opt(CURLOPT_SSL_VERIFYHOST,2L);opt(CURLOPT_SSLVERSION,CURL_SSLVERSION_TLSv1_2);opt(CURLOPT_CAINFO,ca);
     opt(CURLOPT_FOLLOWLOCATION,0L);opt(CURLOPT_PROXY,"");opt(CURLOPT_NETRC,long(CURL_NETRC_IGNORED));opt(CURLOPT_VERBOSE,0L);
@@ -198,8 +200,22 @@ void ClusterLogin::tick(ClusterReview& review){
     if(azure_check_){fail("Wrong sign-in context.");return;}
     tick_impl(&review);
 }
+void ClusterLogin::azure_move(int delta){
+    if(azure_view_.rows.empty())return;
+    if(delta<0&&azure_view_.selected) --azure_view_.selected;
+    else if(delta>0&&azure_view_.selected+1<azure_view_.rows.size())++azure_view_.selected;
+}
+void ClusterLogin::azure_read_group(const std::string& subscription,const std::string& group,const char* ca){
+    if(!azure_check_||view_.phase!=LoginPhase::Ready)return;
+    azure_view_={};
+    if(azure_token_.empty()||Clock::now()>=azure_expiry_){fail("Azure session expired. Sign in again.");return;}
+    const auto url=azure_group_url(subscription,group);
+    if(url.empty()){azure_view_.notice="Enter a valid subscription GUID and resource group.";return;}
+    begin(url,ca,LoginPhase::AzureReading,{},nullptr,true);
+}
 void ClusterLogin::tick_azure_check(){
     if(!azure_check_)return;
+    if(!azure_token_.empty()&&Clock::now()>=azure_expiry_){fail("Azure session expired. Sign in again.");return;}
     tick_impl(nullptr);
 }
 void ClusterLogin::tick_impl(ClusterReview* review){
@@ -213,7 +229,12 @@ void ClusterLogin::tick_impl(ClusterReview* review){
         if(msg->msg!=CURLMSG_DONE)continue;
         long status=0;curl_easy_getinfo(easy_,CURLINFO_RESPONSE_CODE,&status);
         if(msg->data.result!=CURLE_OK){fail("Verified HTTPS login failed.");return;}
-        if(view_.phase==LoginPhase::Probing){
+        if(view_.phase==LoginPhase::AzureReading){
+            if(status==401){fail("Azure session rejected. Sign in again.");return;}
+            if(status==200&&parse_azure_resource_page(body_,azure_view_)){}
+            else {azure_view_={};azure_view_.notice=status==403?"Azure RBAC denied this request.":status==404?"Resource group not found or inaccessible.":status==429?"Azure throttled the request. Retry manually.":"Azure request failed or exceeded page limit.";}
+            cleanup_request();view_.phase=LoginPhase::Ready;view_.message="Temporary Azure read session.";return;
+        }else if(view_.phase==LoginPhase::Probing){
             if(status==401&&basic_){cleanup_request();view_.phase=LoginPhase::PasswordRequired;view_.message="Basic challenge confirmed. Press A to enter password.";}
             else fail("Direct password challenge unavailable. Use SSO or token.");
         }else if(view_.phase==LoginPhase::SigningIn){
@@ -232,8 +253,14 @@ void ClusterLogin::tick_impl(ClusterReview* review){
             std::string token;auto result=parse_device_token(body_,id_token_,token);
             if(status==200&&result==DeviceResult::Token&&
                (azure_check_|| (review&&review->set_token(token.data(),token.size())))){
+                if(azure_check_){
+                    const auto lifetime=azure_token_lifetime(body_);
+                    if(!lifetime){wipe(token);fail("Invalid or missing Azure session expiry.");return;}
+                    wipe(azure_token_);azure_token_.swap(token);
+                    azure_expiry_=Clock::now()+std::chrono::seconds(lifetime);
+                }
                 wipe(token);cleanup_request();clear_grant();view_.phase=LoginPhase::Ready;
-                view_.message=azure_check_?"Entra sign-in verified; token discarded. No Azure resource access checked.":
+                view_.message=azure_check_?"Temporary Azure read session; resource authorization is checked by ARM.":
                     "Session acquired; cluster authorization not yet checked.";
             }else{
                 wipe(token);

@@ -78,7 +78,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
     c.text(887,32,"@amariscalc",cyan,Font::Body,155);
-    badge(c,1058,25,"v0.3.0",ink,raised);
+    badge(c,1058,25,"v0.3.1",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters","Cloud"};
@@ -288,7 +288,7 @@ void draw_azure_check(Canvas& c,const CloudConnection& cfg,const LoginView& view
     shell(c,Screen::Cloud);
     section(c,"Azure sign-in check","Microsoft Entra ID / delegated ARM identity check");
     field(c,268,175,488,"ACTIVE PROFILE",cfg.profile.empty()?"No matching profile":cfg.profile,false);
-    block(c,768,175,488,70);c.text(783,183,"ACCESS",muted,Font::Small,450);c.text(783,209,"No active Azure session",amber,Font::Body,450);
+    block(c,768,175,488,70);c.text(783,183,"ACCESS",muted,Font::Small,450);c.text(783,209,"Sign-in required",amber,Font::Body,450);
     field(c,268,255,488,"TENANT ID",cfg.tenant.empty()?"Not configured":cfg.tenant,false,Font::Small);
     field(c,768,255,488,"APP CLIENT ID",cfg.client.empty()?"Not configured":cfg.client,false,Font::Small);
     const bool waiting=view.phase==LoginPhase::DeviceWaiting;
@@ -305,17 +305,40 @@ void draw_azure_check(Canvas& c,const CloudConnection& cfg,const LoginView& view
         c.text(288,526,"Do not share this code or accept a code from another person.",amber,Font::Small,940);
     }else if(ready){
         c.text(288,400,"Microsoft accepted the sign-in request.",ink,Font::Body,940);
-        c.text(288,433,"Token discarded / no authenticated resource access tested.",muted,Font::Body,940);
+        c.text(288,433,"Temporary RAM-only session / resource permissions not yet checked.",muted,Font::Body,940);
         c.text(288,483,"Azure RBAC permissions remain unverified.",amber,Font::Body,940);
     }else{
         paragraph(c,288,400,940,view.message.empty()?"Use an administrator-approved public client registration. Start only your own sign-in on your trusted device. No password or client secret is entered here.":view.message,ink,3);
-        c.text(288,508,"No access token or password will be stored or displayed.",muted,Font::Small,940);
+        c.text(288,508,"No credentials are saved to storage or displayed.",muted,Font::Small,940);
     }
     block(c,268,570,988,62);
     c.text(288,580,"SCOPE: Azure Resource Manager delegated user access",muted,Font::Small,940);
-    c.text(288,606,!cloud_config_ready(cfg)?"Return to setup and enter valid tenant and client IDs.":waiting?view.message:"No resource requests, token cache or automatic polling.",muted,Font::Small,940);
+    c.text(288,606,!cloud_config_ready(cfg)?"Return to setup and enter valid tenant and client IDs.":waiting?view.message:"No automatic polling / explicit read requests only.",muted,Font::Small,940);
     if(busy)hints(c,{{"B","Cancel"},{"+","Exit"}});
     else hints(c,{{"A",waiting?"Check completion":"Start check"},{"B","Return / clear"},{"+","Exit"}});
+}
+void draw_azure_inventory(Canvas& c,const CloudConnection& cfg,const std::string& subscription,const std::string& group,const AzureReadView& v,bool busy){
+    shell(c,Screen::Cloud);
+    section(c,"Azure resource inventory","Live ARM metadata / read only / Azure RBAC");
+    field(c,268,175,488,"SUBSCRIPTION GUID (X)",subscription.empty()?"Enter authorized subscription":subscription,false,Font::Small);
+    field(c,768,175,488,"RESOURCE GROUP (Y)",group.empty()?"Enter authorized group":group,false,Font::Small);
+    block(c,268,255,988,62);
+    c.text(282,265,"PROFILE: "+cfg.profile,muted,Font::Small,940);
+    c.text(282,290,busy?"Reading selected resource group...":v.notice.empty()?"A requests metadata for the selected group.":v.notice,v.partial?amber:ink,Font::Small,940);
+    block(c,268,327,988,268);
+    c.text(282,337,"NAME",muted,Font::Small,350);c.text(665,337,"TYPE",muted,Font::Small,370);c.text(1100,337,"LOCATION",muted,Font::Small,140);
+    constexpr size_t count=5;
+    const size_t start=v.selected/count*count;
+    for(size_t i=start;i<v.rows.size()&&i<start+count;++i){
+        int y=365+int(i-start)*42;const auto& r=v.rows[i];bool on=i==v.selected;
+        focus(c,282,y,960,38,on);c.text(292,y+9,r.name,ink,Font::Small,365);
+        c.text(665,y+9,r.type,on?cyan:muted,Font::Small,424);
+        c.text(1098,y+9,r.location,muted,Font::Small,132);
+    }
+    if(v.rows.empty())c.text(292,407,busy?"Waiting for Azure...":"No resource rows loaded.",muted,Font::Body,900);
+    c.text(282,612,"Rows: "+std::to_string(v.rows.size())+(v.partial?" / first page only":"")+"  |  No writes or secret values",muted,Font::Small,940);
+    if(busy)hints(c,{{"B","Cancel / sign out"},{"+","Exit"}});
+    else hints(c,{{"X","Subscription"},{"Y","Group"},{"A","Read"},{"Up/Down","Select"},{"B","Sign out"},{"+","Exit"}});
 }
 void draw_cloud(Canvas& c,const CloudBrowser& b,const std::string& active,const std::string& environment,const std::string& notice){
     shell(c,Screen::Cloud);

@@ -63,7 +63,9 @@ int main(int argc,char** argv) {
     draw_azure_check(c,cfg,azure_view);
     if(!save(c,base+"/cloud-azure-device.ppm"))return 1;
     azure_view.phase=LoginPhase::Ready;azure_view.user_code.clear();azure_view.verification_uri.clear();
-    draw_azure_check(c,cfg,azure_view);
+    AzureReadView azure_rows;azure_rows.rows={{"demo-vm","Microsoft.Compute/virtualMachines","westeurope"},{"demo-aks","Microsoft.ContainerService/managedClusters","westeurope"},{"demo-storage","Microsoft.Storage/storageAccounts","westeurope"},{"demo-web","Microsoft.Web/sites","westeurope"}};
+    azure_rows.notice="Fictional resource metadata / no live request.";
+    draw_azure_inventory(c,cfg,"00000000-0000-0000-0000-000000000001","demo-resources",azure_rows,false);
     if(!save(c,base+"/cloud-azure-verified.ppm"))return 1;
     ClusterBrowser cluster;
     cluster.replace(demo_cluster());
@@ -204,7 +206,7 @@ int main(int argc,char** argv) {
     diag=DiagnosticSnapshot{};diag.state=CheckState::Failed;diag.dns_ms=26;diag.tcp_ms=58;diag.total_ms=168;diag.curl_code=60;diag.phase="Failed";diag.message="Illustrative desktop result. Certificate validation failed.";
     draw_diagnostics(c,true,true,"Local IPv4: 192.0.2.20",diag);
     if(!save(c,base+"/diagnostics-failure.ppm")) return 1;
-    std::deque<Entry> log{{"DevOpsNX2 0.3.0",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.3.1",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;
