@@ -31,6 +31,15 @@ bool cloud_config_ready(const CloudConnection& c){
     if(c.provider==CloudProvider::Azure)return valid_cloud_guid(c.tenant)&&valid_cloud_guid(c.client);
     return false;
 }
+AzureDeviceEndpoints azure_device_endpoints(const CloudConnection& cfg){
+    if(cfg.provider!=CloudProvider::Azure||!cloud_config_ready(cfg))return {};
+    const std::string base="https://login.microsoftonline.com/"+cfg.tenant+"/oauth2/v2.0/";
+    return {base+"devicecode",base+"token"};
+}
+bool azure_verification_uri(const std::string& uri){
+    // Accept only Microsoft's documented public-cloud device sign-in page.
+    return uri=="https://microsoft.com/devicelogin"||uri=="https://www.microsoft.com/devicelogin";
+}
 const char* cloud_endpoint_label(CloudProvider p,CloudEndpoint e){
     return p==CloudProvider::AWS?(e==CloudEndpoint::Identity?"IAM Identity Center OIDC":"Regional STS"):(e==CloudEndpoint::Identity?"Microsoft Entra ID":"Azure Resource Manager");
 }

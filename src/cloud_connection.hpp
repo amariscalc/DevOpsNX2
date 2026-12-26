@@ -21,5 +21,12 @@ bool valid_cloud_region(const std::string&);
 bool valid_cloud_guid(const std::string&);
 std::string cloud_endpoint(const CloudConnection&,CloudEndpoint);
 bool cloud_config_ready(const CloudConnection&);
+struct AzureDeviceEndpoints {
+    std::string authorization, token;
+    bool valid()const{return !authorization.empty()&&!token.empty();}
+};
+AzureDeviceEndpoints azure_device_endpoints(const CloudConnection&);
+bool azure_verification_uri(const std::string&);
+
 const char* cloud_endpoint_label(CloudProvider,CloudEndpoint);
 }

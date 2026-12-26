@@ -17,7 +17,7 @@ Reply dispatch(std::string_view line) {
         "net        Show local network state", "diagnostics Open graphical network checks", "tls        Verify HTTPS to example.com", "tls sync   Allow blocking DNS fallback",
         "status     Show runtime and TLS backend", "profiles   Open local profile manager", "ssh check  Verify a lab server identity", "ssh status Show SSH backend", "catalog    Browse offline cloud command references", "github     Browse GitHub repository metadata", "actions    Browse GitHub Actions runs", "cluster    Browse local Kubernetes/OpenShift snapshots", "cloud      Open offline AWS/Azure inventory", "providers  List service modules", "clear      Clear the terminal",
         "exit       Close DevOpsNX2", "Use <provider> help for module details."}};
-    if (line == "version") return {Action::None, {"DevOpsNX2 0.2.9 | workspace preview"}};
+    if (line == "version") return {Action::None, {"DevOpsNX2 0.3.0 | workspace preview"}};
     if (line == "clear") return {Action::Clear, {}};
     if (line == "exit") return {Action::Exit, {}};
     if (line == "diagnostics") return {Action::Diagnostics, {}};
@@ -34,11 +34,12 @@ Reply dispatch(std::string_view line) {
     if (line == "tls") return {Action::TLS, {}};
     if (line == "tls sync") return {Action::TLSSync, {}};
     if (line == "providers") {
-        Lines out{"Modules: SSH identity check; cloud modules planned"};
+        Lines out{"Modules: SSH identity check; cloud inventory and Azure sign-in check"};
         for (auto& p : providers()) out.emplace_back(std::string(p.name) + " - " + p.description);
         return {Action::None, out};
     }
     if (line == "ssh" || line == "ssh help") return {Action::None, {"SSH transport [lab identity check only; not connected]", "ssh check opens the manual identity check.", "ssh status displays backend information.", "Authentication and interactive sessions are not available."}};
+    if (line == "az" || line == "az help") return {Action::None, {"Azure: offline inventory and HTTPS preflight", "Cloud > Azure > Connection > Minus: Entra sign-in check.", "No token cache or authenticated Azure resource operations."}};
     for (auto& p : providers()) {
         if (line == std::string(p.name) + " help" || line == p.name)
             return {Action::None, {std::string(p.description) + " [not connected]",

@@ -66,6 +66,12 @@ int main() {
     assert(c.measure(std::string(24,'W'),Font::Body)<=665);
     CloudConnection cfg;cfg.profile="Demo";cfg.region="eu-west-1";CloudPreflightResults checks;draw_cloud_connection(c,cfg,CloudEndpoint::Identity,checks,{});
     cfg.provider=CloudProvider::Azure;checks.set(CloudEndpoint::ControlPlane,diag);draw_cloud_connection(c,cfg,CloudEndpoint::ControlPlane,checks,{});
+    LoginView azure_view;azure_view.method=LoginMethod::Device;
+    draw_azure_check(c,cfg,azure_view);
+    azure_view.phase=LoginPhase::DeviceWaiting;azure_view.user_code="DEMO-CODE";azure_view.verification_uri="https://microsoft.com/devicelogin";
+    draw_azure_check(c,cfg,azure_view);
+    azure_view.phase=LoginPhase::Ready;azure_view.user_code.clear();azure_view.verification_uri.clear();
+    draw_azure_check(c,cfg,azure_view);
     draw_dashboard(c,0,DashboardState{});
     draw_dashboard(c,3,DashboardState{true,true,true,16,false,std::string(32,'W'),"OpenShift","Production"});
     std::deque<Entry> log{{"A long line of terminal output",ink}};

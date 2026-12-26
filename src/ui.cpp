@@ -78,7 +78,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
     c.text(887,32,"@amariscalc",cyan,Font::Body,155);
-    badge(c,1058,25,"v0.2.9",ink,raised);
+    badge(c,1058,25,"v0.3.0",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters","Cloud"};
@@ -97,7 +97,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
         int y=530+24*i;c.round_rect(40,y+8,9,9,4,svc[i].second);
         c.text(59,y,svc[i].first,muted,Font::Small,165);
     }
-    c.text(40,608,"Session-only credentials",subdued,Font::Small,195);
+    c.text(40,608,"RAM-only credentials",subdued,Font::Small,195);
     c.rect(0,646,W,74,surface);c.rect(0,646,W,1,line);
 }
 void hints(Canvas& c,std::initializer_list<std::pair<std::string,std::string>> controls,int y=667) {
@@ -244,7 +244,8 @@ void draw_dashboard(Canvas& c,int selected,const DashboardState& state) {
 void draw_cloud_connection(Canvas& c,const CloudConnection& cfg,CloudEndpoint endpoint,const CloudPreflightResults& results,const std::string& notice){
     const auto& r=results.get(endpoint);
     shell(c,Screen::Cloud);
-    section(c,std::string(cloud_provider_name(cfg.provider))+" connection","Public cloud / HTTPS preflight only / no sign-in");
+    section(c,std::string(cloud_provider_name(cfg.provider))+" connection",
+            cfg.provider==CloudProvider::Azure?"Public cloud / preflight and sign-in check":"Public cloud / HTTPS preflight only / no sign-in");
     field(c,268,175,488,"ACTIVE PROFILE",cfg.profile.empty()?"No matching profile":cfg.profile,false);
     block(c,768,175,488,70);c.text(783,183,"SESSION",muted,Font::Small,450);c.text(783,209,"Not signed in",amber,Font::Body,450);
     if(cfg.provider==CloudProvider::AWS){
@@ -275,13 +276,46 @@ void draw_cloud_connection(Canvas& c,const CloudConnection& cfg,CloudEndpoint en
     const char* labels[]={"DNS","TCP","TLS","Total"};
     for(int k=0;k<4;++k){const int x=282+240*k;c.text(x,521,labels[k],muted,Font::Small,220);c.text(x,544,values[k]<0?"--":std::to_string(values[k])+" ms",ink,Font::Body,220);}
     c.text(282,584,notice.empty()?(r.message.empty()?"A checks transport only. No account or resource access is tested.":r.message):notice,muted,Font::Small,950);
-    c.text(282,609,cloud_config_ready(cfg)?"Configuration format valid / authentication not implemented":"Configuration incomplete / no credentials accepted",muted,Font::Small,950);
+    c.text(282,609,cloud_config_ready(cfg)?(cfg.provider==CloudProvider::Azure?"Configuration format valid / Minus opens Entra sign-in check":"Configuration format valid / authentication not implemented"):"Configuration incomplete / no credentials accepted",muted,Font::Small,950);
     if(busy)hints(c,{{"B","Cancel"},{"+","Exit"}});
     else {
         if(cfg.provider==CloudProvider::AWS)hints(c,{{"X","Region"},{"L/R","Endpoint"},{"A","Check HTTPS"}},649);
-        else hints(c,{{"X","Tenant"},{"Y","Client ID"},{"L/R","Endpoint"},{"A","Check HTTPS"}},649);
+        else hints(c,{{"X","Tenant"},{"Y","Client ID"},{"L/R","Endpoint"},{"A","HTTPS"},{"-","Sign-in"}},649);
         hints(c,{{"ZL","Clear setup"},{"ZR","Save setup"},{"B","Inventory"},{"+","Exit"}},684);
     }
+}
+void draw_azure_check(Canvas& c,const CloudConnection& cfg,const LoginView& view){
+    shell(c,Screen::Cloud);
+    section(c,"Azure sign-in check","Microsoft Entra ID / delegated ARM identity check");
+    field(c,268,175,488,"ACTIVE PROFILE",cfg.profile.empty()?"No matching profile":cfg.profile,false);
+    block(c,768,175,488,70);c.text(783,183,"ACCESS",muted,Font::Small,450);c.text(783,209,"No active Azure session",amber,Font::Body,450);
+    field(c,268,255,488,"TENANT ID",cfg.tenant.empty()?"Not configured":cfg.tenant,false,Font::Small);
+    field(c,768,255,488,"APP CLIENT ID",cfg.client.empty()?"Not configured":cfg.client,false,Font::Small);
+    const bool waiting=view.phase==LoginPhase::DeviceWaiting;
+    const bool busy=view.phase==LoginPhase::DeviceStarting||view.phase==LoginPhase::DevicePolling;
+    const bool ready=view.phase==LoginPhase::Ready,failed=view.phase==LoginPhase::Failed;
+    block(c,268,335,988,224);
+    const char* heading=ready?"Sign-in verified":failed?"Sign-in unavailable":busy?"Contacting Microsoft":waiting?"Complete your own sign-in":"Verify an approved identity";
+    c.text(288,350,heading,ready?green:failed?red:cyan,Font::Strong,940);
+    if(waiting){
+        c.text(288,392,"OPEN THIS PAGE ON YOUR TRUSTED DEVICE",muted,Font::Small,940);
+        c.text(288,416,view.verification_uri,ink,Font::Mono,940);
+        c.text(288,455,"YOUR ONE-TIME CODE",muted,Font::Small,940);
+        c.text(288,480,view.user_code,cyan,Font::Heading,940);
+        c.text(288,526,"Do not share this code or accept a code from another person.",amber,Font::Small,940);
+    }else if(ready){
+        c.text(288,400,"Microsoft accepted the sign-in request.",ink,Font::Body,940);
+        c.text(288,433,"Token discarded / no authenticated resource access tested.",muted,Font::Body,940);
+        c.text(288,483,"Azure RBAC permissions remain unverified.",amber,Font::Body,940);
+    }else{
+        paragraph(c,288,400,940,view.message.empty()?"Use an administrator-approved public client registration. Start only your own sign-in on your trusted device. No password or client secret is entered here.":view.message,ink,3);
+        c.text(288,508,"No access token or password will be stored or displayed.",muted,Font::Small,940);
+    }
+    block(c,268,570,988,62);
+    c.text(288,580,"SCOPE: Azure Resource Manager delegated user access",muted,Font::Small,940);
+    c.text(288,606,!cloud_config_ready(cfg)?"Return to setup and enter valid tenant and client IDs.":waiting?view.message:"No resource requests, token cache or automatic polling.",muted,Font::Small,940);
+    if(busy)hints(c,{{"B","Cancel"},{"+","Exit"}});
+    else hints(c,{{"A",waiting?"Check completion":"Start check"},{"B","Return / clear"},{"+","Exit"}});
 }
 void draw_cloud(Canvas& c,const CloudBrowser& b,const std::string& active,const std::string& environment,const std::string& notice){
     shell(c,Screen::Cloud);

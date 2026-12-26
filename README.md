@@ -19,7 +19,7 @@ DevOpsNX2 is a C++17 and SDL2 application built with libounce for an existing, w
 | GitHub Actions | Recent workflow runs, jobs and steps, status and elapsed time (read-only) |
 | Terminal / diagnostics | Native software keyboard, command palette, local IPv4, verified HTTPS checks and timings |
 | SSH | Manual authorized lab server identity check, optional libssh2 |
-| AWS / Azure | Profile-bound offline inventory, resource filters, CLI reference and verified HTTPS connection preflight; no authenticated API access yet |
+| AWS / Azure | Profile-bound offline inventory, resource filters, CLI reference, HTTPS preflight and Azure Entra sign-in verification; no authenticated resource API access yet |
 | Chromium NX2 | Planned browser integration |
 
 All screenshots are desktop renders created using the native C++ framebuffer renderer. They display fictional data, not a physical console run or real authenticated cloud response. Additional examples are in [docs/screenshots](docs/screenshots).
@@ -189,7 +189,21 @@ Activate a matching cloud profile and press A in Cloud. For AWS, X sets a suppor
 
 L/R chooses the identity or control endpoint, A explicitly sends an unauthenticated HTTPS HEAD, and B cancels or returns. The endpoints are generated from the supported AWS region list ([Identity Center](https://docs.aws.amazon.com/general/latest/gr/sso.html), [STS](https://docs.aws.amazon.com/general/latest/gr/sts.html)) or fixed public Azure ([Microsoft Entra](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code), [Azure Resource Manager](https://learn.microsoft.com/en-us/cli/azure/azure-cli-endpoints)). There is no custom URL, proxy, redirect following, credential exchange, account discovery or resource operation. The same CA verification, async DNS and timeouts as the diagnostics module apply.
 
-Each endpoint keeps its own result for the current screen; editing setup or leaving the screen clears both. No automatic checks are scheduled. An HTTP response, including a 401/403/404 or redirect, can show successful HTTPS transport but not successful authentication, tenant validation, API capability or permissions. The UI always labels the session Not signed in. AWS Identity Center client registration and Azure administrator-approved public-client sign-in remain future work.
+Each endpoint keeps its own result for the current screen; editing setup or leaving the screen clears both. No automatic checks are scheduled. An HTTP response, including a 401/403/404 or redirect, can show successful HTTPS transport but not successful authentication, tenant validation, API capability or permissions. The UI always labels the session Not signed in. AWS Identity Center client registration remains future work; Azure offers the separate Entra sign-in check below.
+
+### Azure Entra sign-in check
+
+| Start check | Fictional device code |
+| --- | --- |
+| <img src="docs/screenshots/cloud-azure-signin.png" width="640" alt="Azure identity check with fictional approved client IDs"> | <img src="docs/screenshots/cloud-azure-device.png" width="640" alt="Illustrative Azure device verification code"> |
+
+<img src="docs/screenshots/cloud-azure-verified.png" width="1000" alt="Illustrative successful identity check with token discarded">
+
+This is an explicit diagnostic for an approved Microsoft Entra public-client registration, not a persistent Azure session or a resource browser. Select an authorized Azure profile, enter its tenant and client GUIDs, and press Minus in the Cloud connection screen. Press A to start. The public-cloud tenant-specific HTTPS endpoints are constructed internally; custom authorities, tenant aliases, redirects, client secrets, passwords and refresh-token caching are not supported. The app requests only the delegated Azure Resource Manager user permission.
+
+On your own trusted device, complete your own sign-in using the Microsoft device verification page and the code displayed by the console. Never accept or share somebody else's code. A explicitly checks completion after the provider's polling interval; no polling occurs automatically. B cancels and clears the local request. Only the documented public Microsoft verification-page URLs are accepted. Provider error, denial, code expiry, invalid response or TLS failure stops or defers the check.
+
+A successful response is recognized only from the fixed verified token endpoint and a bounded Bearer-shaped token response. The app immediately discards the token (best-effort buffer wiping); it never displays it, writes it to storage, or uses it to access resources. No live Azure RBAC permissions are established by this check. Use a disposable authorized test tenant and approved client registration; tenant security policy may prohibit device flow. Tokens exceeding the parser's 4096-byte bound are rejected. See [Microsoft's device authorization grant](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code) for provider prerequisites.
 
 ## Diagnostics and SSH
 
@@ -353,10 +367,10 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 3). It stores 
 | `src/core.cpp`, `src/command_palette.cpp`, `src/catalog.cpp` | Allowlisted local commands and offline references |
 | `src/profiles.cpp` | Profile storage, categories, validation and filters |
 | `src/diagnostics.cpp`, `src/ssh_probe.cpp` | HTTPS diagnostic and manually scoped SSH identity check |
-| `src/cluster_login.cpp`, `src/cluster_review.cpp` | Endpoint-bound sessions, verified TLS authentication, permission review and metadata transport |
+| `src/cluster_login.cpp`, `src/cluster_review.cpp` | Endpoint-bound sessions, verified TLS authentication, Azure identity verification, permission review and metadata transport |
 | `src/cluster_live.cpp`, `src/cluster_detail.cpp`, `src/cluster_access.cpp`, `src/cluster_snapshot.cpp` | Live metadata pagination, bounded named Table detail, permission decisions and offline summary model |
 | `src/github_lookup.cpp`, `src/github_session.cpp`, `src/github_state.cpp` | Repository-scoped read-only API client and view models |
-| `src/cloud_connection.cpp` | Cloud connection configuration and provider-specific fixed HTTPS preflight targets |
+| `src/cloud_connection.cpp` | Cloud configuration, fixed HTTPS preflight targets and Azure identity endpoints |
 | `src/cloud_inventory.cpp` | Bounded local cloud inventory parsing, provider/kind filters and profile-label matching |
 | `src/providers.cpp`, `src/integrations.hpp` | Provider integrations and extension registry |
 | `tools/` | Screenshot renderer, offline cluster/cloud exporters, fonts, icon and NRO validation |
@@ -369,7 +383,7 @@ bash tools/screenshots.sh
 python3 tools/check_nro.py dist/switch/DevOpsNX2/DevOpsNX2.nro
 ```
 
-Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, run filters and completed-step counts, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation, including AWS/Azure inventory limits, projected JSON conversion and native parser interoperability, profile matching, endpoint construction, independent preflight results, cancellation and V1/V2 profile migration. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
+Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, run filters and completed-step counts, cluster login, Azure fixed endpoint and verification-page validation, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation, including AWS/Azure inventory limits, projected JSON conversion and native parser interoperability, profile matching, endpoint construction, independent preflight results, cancellation and V1/V2 profile migration. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
 
 Optional isolated OpenSSH handshake test (OpenSSH server, ssh-keygen, Python 3 and host libssh2 required):
 
@@ -388,7 +402,8 @@ Use disposable profiles and public HTTPS preflight targets, without real credent
 3. Create an AWS profile and an Azure profile. Edit cloud setup, save with ZR, reopen each profile and verify that the setup is restored independently.
 4. Switch between identity and control-plane preflight cards; check that each retains its own result for the current setup, including failure or cancellation.
 5. Clear the setup with ZL and save with ZR; restart and verify persistence. Back up any existing profile file before testing migration.
-6. Record firmware, build output and observed behavior, omitting account identifiers and other private data.
+6. On an approved disposable Azure test tenant, verify Entra check cancellation and expiry before any authorized sign-in. Confirm that success does not create an authenticated resource session.
+7. Record firmware, build output and observed behavior, omitting account identifiers and other private data.
 
 These are proposed manual checks, not completed hardware tests.
 

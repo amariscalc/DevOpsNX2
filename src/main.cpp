@@ -126,7 +126,7 @@ int main() {
     texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_ARGB8888,SDL_TEXTUREACCESS_STREAMING,W,H);
     if(!texture) { SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit(); if(curl_ok) curl_global_cleanup(); if(romfs) romfsExit(); if(network) socketExit(); return 1; }
     PadState pad; padConfigureInput(1,HidNpadStyleSet_NpadStandard); padInitializeDefault(&pad);
-    add("DevOpsNX2 0.2.9",green);
+    add("DevOpsNX2 0.3.0",green);
     add("Native Switch 2 DevOps workspace");
     add(network?"Socket service initialized.":"Socket service unavailable.");
     add(romfs?"ROMFS initialized.":"ROMFS unavailable; TLS will fail closed.");
@@ -185,7 +185,8 @@ int main() {
     std::string notice,active;
     profiles.load(profile_path,notice);
     if(!notice.empty()) add(notice,muted);
-    bool cloud_screen=false,cloud_connection_screen=false;
+    bool cloud_screen=false,cloud_connection_screen=false,azure_check_screen=false;
+    ClusterLogin azure_check;
     CloudConnection cloud_config;CloudEndpoint cloud_target=CloudEndpoint::Identity;
     TlsProbe cloud_probe;CloudPreflightResults cloud_results;
     std::string cloud_connection_notice;
@@ -197,7 +198,7 @@ int main() {
     };
     auto open_cloud=[&](){
         if(probe.active()){add("Cancel or finish HTTPS before opening cloud inventory.",muted);return;}
-        return_home=dashboard_screen;dashboard_screen=false;cloud_screen=true;cloud_connection_screen=false;cloud_config={};cloud_probe.clear_result();cloud_results.clear();
+        return_home=dashboard_screen;dashboard_screen=false;cloud_screen=true;cloud_connection_screen=false;azure_check_screen=false;azure_check.clear();cloud_config={};cloud_probe.clear_result();cloud_results.clear();
         const auto* p=cloud_profile();cloud.replace(demo_cloud(p&&p->service=="Azure"?CloudProvider::Azure:CloudProvider::AWS));
         cloud_notice="Fictional demo / no network";
     };
@@ -326,11 +327,11 @@ int main() {
         if(buttons&HidNpadButton_Plus) break;
         if(!running) break;
         const int current=dashboard_screen?0:diagnostics_screen?1:profile_screen?3:catalog_screen?4:ssh_screen?5:github_screen?6:cluster_screen?7:cloud_screen?8:2;
-        if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !environment_screen && !probe.active() && !ssh.active() && !github.active() && !job_lookup.active() && !cluster_review.active() && !cluster_login.busy() && !cloud_probe.active()) {
+        if(touch_nav>=0 && touch_nav!=current && !editing && !deleting && !environment_screen && !probe.active() && !ssh.active() && !github.active() && !job_lookup.active() && !cluster_review.active() && !cluster_login.busy() && !azure_check.busy() && !cloud_probe.active()) {
             if(ssh_screen) { ssh_ip.clear(); ssh_pin.clear(); ssh_result.clear(); ssh.clear_result(); }
             if(github_screen){github.clear();repo_target.clear();jobs_screen=false;job_lookup.clear();github_session.clear();auth_notice.clear();}
             if(cluster_screen){cluster.replace({});cluster_notice.clear();cluster_review.clear();cluster_login.clear();login_screen=false;live_screen=false;detail_screen=false;review_screen=false;}
-            if(cloud_screen){cloud.replace({});cloud_notice.clear();cloud_config={};cloud_connection_screen=false;cloud_probe.clear_result();cloud_results.clear();}
+            if(cloud_screen){cloud.replace({});cloud_notice.clear();cloud_config={};cloud_connection_screen=false;azure_check_screen=false;azure_check.clear();cloud_probe.clear_result();cloud_results.clear();}
             profile_screen=catalog_screen=ssh_screen=diagnostics_screen=palette_screen=github_screen=cluster_screen=cloud_screen=false;
             if(touch_nav==0) dashboard_screen=true;
             else open_tool(touch_nav-1);
@@ -348,6 +349,19 @@ int main() {
             SDL_Delay(16); continue;
         }
         if(cloud_screen){
+            if(azure_check_screen){
+                const char* ca=curl_ok&&romfs?"romfs:/ca-bundle.pem":nullptr;
+                if(buttons&HidNpadButton_B){
+                    azure_check.clear();azure_check_screen=false;
+                }else if(azure_check.busy())azure_check.tick_azure_check();
+                else if(buttons&HidNpadButton_A){
+                    if(azure_check.view().phase==LoginPhase::DeviceWaiting)azure_check.device_poll(ca);
+                    else azure_check.azure_check_start(cloud_config,ca);
+                }else azure_check.tick_azure_check();
+                if(azure_check_screen)draw_azure_check(canvas,cloud_config,azure_check.view());
+                else draw_cloud_connection(canvas,cloud_config,cloud_target,cloud_results,cloud_connection_notice);
+                present();SDL_Delay(16);continue;
+            }
             if(cloud_connection_screen){
                 Lines lines;
                 if(cloud_probe.active()){
@@ -355,7 +369,9 @@ int main() {
                     else cloud_probe.tick(lines);
                     cloud_results.set(cloud_target,cloud_probe.snapshot());
                 }else if(buttons&HidNpadButton_B){
-                    cloud_connection_screen=false;cloud_config={};cloud_probe.clear_result();cloud_results.clear();cloud_connection_notice.clear();
+                    cloud_connection_screen=false;azure_check_screen=false;azure_check.clear();cloud_config={};cloud_probe.clear_result();cloud_results.clear();cloud_connection_notice.clear();
+                }else if(buttons&HidNpadButton_Minus&&cloud_config.provider==CloudProvider::Azure){
+                    azure_check.clear();azure_check_screen=true;
                 }else if(buttons&(HidNpadButton_L|HidNpadButton_R)){
                     cloud_target=cloud_target==CloudEndpoint::Identity?CloudEndpoint::ControlPlane:CloudEndpoint::Identity;cloud_probe.clear_result();
                 }else if(buttons&HidNpadButton_X){
@@ -393,7 +409,8 @@ int main() {
                     else cloud_probe.unavailable("Socket, curl or ROMFS unavailable.");
                     cloud_results.set(cloud_target,cloud_probe.snapshot());cloud_connection_notice.clear();
                 }
-                if(cloud_connection_screen)draw_cloud_connection(canvas,cloud_config,cloud_target,cloud_results,cloud_connection_notice);
+                if(azure_check_screen)draw_azure_check(canvas,cloud_config,azure_check.view());
+                else if(cloud_connection_screen)draw_cloud_connection(canvas,cloud_config,cloud_target,cloud_results,cloud_connection_notice);
                 else {const auto* profile=cloud_profile();draw_cloud(canvas,cloud,profile?profile->name:"",profile?profiles.environment_name(profile->environment):"",cloud_notice);}
                 present();SDL_Delay(16);continue;
             }
@@ -439,7 +456,8 @@ int main() {
                 else if(buttons&HidNpadButton_Up)cloud.move(-1);
                 else if(buttons&HidNpadButton_Down)cloud.move(1);
                 const auto* profile=cloud_profile();
-                if(cloud_connection_screen)draw_cloud_connection(canvas,cloud_config,cloud_target,cloud_results,cloud_connection_notice);
+                if(azure_check_screen)draw_azure_check(canvas,cloud_config,azure_check.view());
+                else if(cloud_connection_screen)draw_cloud_connection(canvas,cloud_config,cloud_target,cloud_results,cloud_connection_notice);
                 else draw_cloud(canvas,cloud,profile?profile->name:"",profile?profiles.environment_name(profile->environment):"",cloud_notice);
             }
             present();SDL_Delay(16);continue;
@@ -896,7 +914,7 @@ int main() {
         }
         SDL_Delay(16);
     }
-    devops::Lines discarded; probe.cancel(discarded); cloud_probe.cancel(discarded); ssh.cancel(discarded); github.cancel(); job_lookup.cancel(); github_session.clear(); cluster_review.clear(); cluster_login.clear();
+    devops::Lines discarded; probe.cancel(discarded); cloud_probe.cancel(discarded); ssh.cancel(discarded); github.cancel(); job_lookup.cancel(); github_session.clear(); cluster_review.clear(); cluster_login.clear(); azure_check.clear();
     SDL_DestroyTexture(texture); SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit();
     if(curl_ok) curl_global_cleanup();
     if(romfs) romfsExit();

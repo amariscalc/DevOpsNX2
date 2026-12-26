@@ -5,12 +5,14 @@
 #include <curl/curl.h>
 namespace devops {
 class ClusterReview;
+struct CloudConnection;
 bool valid_login_url(const std::string&);
 std::string login_origin(const std::string&);
 bool valid_login_token(const char*,size_t);
 bool parse_oauth_redirect(const std::string& location,const std::string& origin,std::string& token);
 struct DeviceGrant {std::string device_code,user_code,verification_uri;unsigned expires=0,interval=5;};
 bool parse_device_grant(const std::string&,DeviceGrant&);
+bool parse_azure_device_grant(const std::string&,DeviceGrant&);
 enum class DeviceResult { Token, Pending, Slow, Failed };
 DeviceResult parse_device_token(const std::string&,bool id_token,std::string&);
 class ClusterLogin {
@@ -29,9 +31,13 @@ public:
     void device_start(const std::string& authorization,const std::string& token_endpoint,const std::string& client,const std::string& scope,bool id_token,const char* ca);
     void device_poll(const char* ca);
     void tick(ClusterReview&);
+    // Azure identity verification only: a returned token is wiped, never retained.
+    void azure_check_start(const CloudConnection&,const char* ca);
+    void tick_azure_check();
 private:
     using Clock=std::chrono::steady_clock;
     void cleanup_request();
+    void tick_impl(ClusterReview*);
     void clear_grant();
     void fail(const char*);
     void begin(const std::string& url,const char* ca,LoginPhase,const std::string& post={},const char* password=nullptr);
@@ -41,7 +47,7 @@ private:
     std::string username_,body_,location_,payload_,token_endpoint_,client_;
     DeviceGrant grant_;
     Clock::time_point expiry_{},next_poll_{};
-    bool basic_=false,location_seen_=false,id_token_=false;
+    bool basic_=false,location_seen_=false,id_token_=false,azure_check_=false;
     CURL* easy_=nullptr;CURLM* multi_=nullptr;curl_slist* headers_=nullptr;bool attached_=false;
 };
 }

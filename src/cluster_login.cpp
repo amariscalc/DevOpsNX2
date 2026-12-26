@@ -1,5 +1,6 @@
 #include "cluster_login.hpp"
 #include "cluster_review.hpp"
+#include "cloud_connection.hpp"
 #include "profiles.hpp"
 #include "github_session.hpp"
 #include "json_lite.hpp"
@@ -75,6 +76,14 @@ bool parse_device_grant(const std::string& body,DeviceGrant& out){
     if(ok){wipe(out.device_code);out=std::move(d);}else wipe(d.device_code);
     return ok;
 }
+bool parse_azure_device_grant(const std::string& body,DeviceGrant& out){
+    DeviceGrant candidate;
+    bool ok=parse_device_grant(body,candidate)&&azure_verification_uri(candidate.verification_uri)&&
+        std::all_of(candidate.user_code.begin(),candidate.user_code.end(),[](char c){return alnum(c)||c=='-';});
+    if(ok){wipe(out.device_code);wipe(out.user_code);out=std::move(candidate);}
+    else {wipe(candidate.device_code);wipe(candidate.user_code);}
+    return ok;
+}
 DeviceResult parse_device_token(const std::string& body,bool id,std::string& token){
     if(body.size()>32768)return DeviceResult::Failed;
     detail::Json j{body};std::string candidate,error,type;unsigned seen=0;
@@ -100,8 +109,8 @@ void ClusterLogin::cleanup_request(){
     attached_=false;if(easy_)curl_easy_cleanup(easy_);if(multi_)curl_multi_cleanup(multi_);if(headers_)curl_slist_free_all(headers_);
     easy_=nullptr;multi_=nullptr;headers_=nullptr;wipe(body_);wipe(location_);wipe(payload_);basic_=location_seen_=false;
 }
-void ClusterLogin::clear_grant(){wipe(grant_.device_code);grant_={};view_.user_code.clear();view_.verification_uri.clear();token_endpoint_.clear();client_.clear();}
-void ClusterLogin::clear(){cleanup_request();clear_grant();username_.clear();view_={};}
+void ClusterLogin::clear_grant(){wipe(grant_.device_code);wipe(grant_.user_code);grant_={};wipe(view_.user_code);view_.verification_uri.clear();token_endpoint_.clear();client_.clear();}
+void ClusterLogin::clear(){cleanup_request();clear_grant();username_.clear();view_={};azure_check_=false;}
 void ClusterLogin::select(LoginMethod m){clear();view_.method=m;}
 void ClusterLogin::cancel(){auto m=view_.method;select(m);view_.message="Sign-in cancelled.";}
 void ClusterLogin::fail(const char* message){cleanup_request();clear_grant();username_.clear();view_.phase=LoginPhase::Failed;view_.message=message;}
@@ -139,7 +148,7 @@ void ClusterLogin::begin(const std::string& url,const char* ca,LoginPhase phase,
     auto* h=curl_slist_append(headers_,post.empty()?"X-CSRF-Token: 1":"Content-Type: application/x-www-form-urlencoded");
     if(!h){fail("Unable to initialize login headers.");return;}headers_=h;
     CURLcode rc=CURLE_OK;auto opt=[&](CURLoption k,auto v){if(rc==CURLE_OK)rc=curl_easy_setopt(easy_,k,v);};
-    opt(CURLOPT_URL,url.c_str());opt(CURLOPT_HTTPHEADER,headers_);opt(CURLOPT_USERAGENT,"DevOpsNX2/0.2.9");
+    opt(CURLOPT_URL,url.c_str());opt(CURLOPT_HTTPHEADER,headers_);opt(CURLOPT_USERAGENT,"DevOpsNX2/0.3.0");
     if(!post.empty()){payload_=post;opt(CURLOPT_POST,1L);opt(CURLOPT_POSTFIELDS,payload_.c_str());opt(CURLOPT_POSTFIELDSIZE,long(payload_.size()));}
     else opt(CURLOPT_HTTPGET,1L);
     if(password){opt(CURLOPT_HTTPAUTH,long(CURLAUTH_BASIC));opt(CURLOPT_USERNAME,username_.c_str());opt(CURLOPT_PASSWORD,password);}
@@ -176,8 +185,25 @@ void ClusterLogin::device_poll(const char* ca){
     std::string post="grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&client_id="+encode(client_)+"&device_code="+encode(grant_.device_code);
     begin(token_endpoint_,ca,LoginPhase::DevicePolling,post);wipe(post);
 }
+void ClusterLogin::azure_check_start(const CloudConnection& cfg,const char* ca){
+    select(LoginMethod::Device);
+    const auto endpoints=azure_device_endpoints(cfg);
+    if(!endpoints.valid()){fail("Configure an approved Azure tenant and client ID first.");return;}
+    // Request just the delegated ARM permission; never request offline_access.
+    device_start(endpoints.authorization,endpoints.token,cfg.client,
+                 "https://management.azure.com/user_impersonation",false,ca);
+    if(busy())azure_check_=true;
+}
 void ClusterLogin::tick(ClusterReview& review){
-    if(view_.phase==LoginPhase::DeviceWaiting&&Clock::now()>=expiry_){fail("Device code expired; start again.");return;}
+    if(azure_check_){fail("Wrong sign-in context.");return;}
+    tick_impl(&review);
+}
+void ClusterLogin::tick_azure_check(){
+    if(!azure_check_)return;
+    tick_impl(nullptr);
+}
+void ClusterLogin::tick_impl(ClusterReview* review){
+    if((view_.phase==LoginPhase::DeviceWaiting||view_.phase==LoginPhase::DevicePolling)&&Clock::now()>=expiry_){fail("Device code expired; start again.");return;}
     if(!busy())return;
     int running=0;auto rc=curl_multi_perform(multi_,&running);
     if(rc==CURLM_CALL_MULTI_PERFORM)return;
@@ -192,18 +218,23 @@ void ClusterLogin::tick(ClusterReview& review){
             else fail("Direct password challenge unavailable. Use SSO or token.");
         }else if(view_.phase==LoginPhase::SigningIn){
             std::string token;
-            bool ok=status==302&&parse_oauth_redirect(location_,view_.authority,token)&&review.set_token(token.data(),token.size());
+            bool ok=status==302&&parse_oauth_redirect(location_,view_.authority,token)&&review&&review->set_token(token.data(),token.size());
             wipe(token);if(!ok){fail("Password login rejected or unsupported. Use approved SSO.");return;}
             cleanup_request();username_.clear();view_.phase=LoginPhase::Ready;view_.message="Session acquired; cluster authorization not yet checked.";
         }else if(view_.phase==LoginPhase::DeviceStarting){
-            if(status!=200||!parse_device_grant(body_,grant_)){fail("Device authorization unavailable or invalid response.");return;}
+            if(status!=200||!(azure_check_?parse_azure_device_grant(body_,grant_):parse_device_grant(body_,grant_))){
+                fail("Device authorization unavailable or invalid verification page.");return;
+            }
             cleanup_request();auto now=Clock::now();expiry_=now+std::chrono::seconds(grant_.expires);next_poll_=now+std::chrono::seconds(grant_.interval);
             view_.verification_uri=grant_.verification_uri;view_.user_code=grant_.user_code;view_.phase=LoginPhase::DeviceWaiting;
             view_.message="Open the verification site on your phone. Confirm only your own code.";
         }else{
             std::string token;auto result=parse_device_token(body_,id_token_,token);
-            if(status==200&&result==DeviceResult::Token&&review.set_token(token.data(),token.size())){
-                wipe(token);cleanup_request();clear_grant();view_.phase=LoginPhase::Ready;view_.message="Session acquired; cluster authorization not yet checked.";
+            if(status==200&&result==DeviceResult::Token&&
+               (azure_check_|| (review&&review->set_token(token.data(),token.size())))){
+                wipe(token);cleanup_request();clear_grant();view_.phase=LoginPhase::Ready;
+                view_.message=azure_check_?"Entra sign-in verified; token discarded. No Azure resource access checked.":
+                    "Session acquired; cluster authorization not yet checked.";
             }else{
                 wipe(token);
                 if(status==400&&(result==DeviceResult::Pending||result==DeviceResult::Slow)){
