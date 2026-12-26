@@ -5,7 +5,7 @@
 #include <iostream>
 using namespace devops;
 int main(int argc,char** argv){
-    assert(argc==2);
+    assert(argc==2||argc==4);
     const auto p=CloudProvider::AWS;
     const std::string header="DEVOPSNX2_CLOUD_V1\tAWS\tDemo cloud\n";
     const std::string row="EC2\tdemo-api\teu-west-1\tRunning\n";
@@ -24,6 +24,22 @@ int main(int argc,char** argv){
     assert(!parse_cloud_inventory(lots,p,"Demo cloud",s,notice));
     {std::ofstream f(argv[1]);f<<header<<row;}
     assert(load_cloud_inventory(argv[1],p,"Demo cloud",s,notice));
+    if(argc==4){
+        for(int i=2;i<4;++i){
+            auto provider=i==2?CloudProvider::AWS:CloudProvider::Azure;
+            std::string profile=std::string("Demo ")+cloud_provider_name(provider);
+            CloudSnapshot exported;
+            assert(load_cloud_inventory(argv[i],provider,profile,exported,notice));
+            const auto kinds=cloud_kinds(provider);
+            assert(exported.items.size()==5&&!exported.demo);
+            for(size_t j=0;j<exported.items.size();++j){
+                assert(exported.items[j].kind==kinds[j+1]);
+                assert(exported.items[j].state=="Unknown");
+                assert(exported.items[j].location=="demo-region");
+            }
+        }
+        std::cout<<"Cloud exporter: both provider snapshots accepted by native parser\n";
+    }
     CloudBrowser b;b.replace(demo_cloud(CloudProvider::AWS));assert(b.snapshot().demo&&b.rows().size()==6);
     b.move_kind(1);assert(b.rows().size()==2);b.move(1);assert(b.selected()==1);b.move_kind(1);assert(b.rows().size()==1&&b.selected()==0);
     b.replace(demo_cloud(CloudProvider::Azure));assert(b.rows().size()==6&&b.snapshot().provider==CloudProvider::Azure);

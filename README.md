@@ -152,6 +152,31 @@ Copy a reviewed tab-separated file to `sdmc:/switch/DevOpsNX2/aws.tsv` or `sdmc:
 
 Only include inventory metadata you are authorized to keep on microSD. Do not copy credentials, tokens, private keys, connection strings or raw API responses. The parser does not verify the provenance or freshness of an offline file; a matching profile label is a local organization check, not an authorization check. The inventory view itself makes no network requests and cannot establish AWS/Azure identity, discover resources, or modify cloud infrastructure.
 
+### Build an offline inventory from reviewed JSON
+
+The [cloud inventory converter](tools/cloud_inventory.py) creates the same V1 TSV used by the app. It consumes already authorized **projected JSON arrays** from a trusted workstation, not raw CLI responses. Export or review only the three fields below for each resource; supply its location explicitly if the original command does not report it.
+
+```json
+[
+  {"name": "demo-api", "location": "eu-west-1", "state": "running"},
+  {"name": "demo-batch", "location": "eu-west-1"}
+]
+```
+
+Set the exact active profile name and combine multiple kinds or locations with repeated `--source KIND=FILE` arguments:
+
+```bash
+python3 tools/cloud_inventory.py --provider AWS --profile "Demo AWS" \
+  --source EC2=docs/examples/aws-ec2.json --output aws.tsv
+
+python3 tools/cloud_inventory.py --provider Azure --profile "Demo Azure" \
+  --source VM=docs/examples/azure-vm.json --output azure.tsv
+```
+
+The example inputs are fictional. All five resource kinds per provider are accepted; each input must be an array of objects containing only `name`, `location` and optional `state`. Common normalized states are case-insensitive; a few explicit provider aliases (such as EKS `ACTIVE` and Azure VM `PowerState/deallocated`) are mapped to snapshot labels. Missing or unrecognized well-formed states become `Unknown`; provisioning success is not a health assessment. Invalid fields, duplicate JSON keys or resource rows, mismatched kinds, and oversized inputs fail the entire conversion.
+
+The tool performs no discovery, authentication, CLI execution or network requests. It does not read cloud configuration, and it rejects extra fields rather than copying raw responses. Review the projected names/locations and the finished TSV before transferring it. Limits: 32 source files, 8 MiB combined JSON input, 256 resource rows, 64 KiB output. By default an existing output is preserved; pass `--replace` for an explicit atomic update after validation. Run the converter on a local workstation filesystem supporting hard links and atomic rename, then copy the reviewed TSV to microSD.
+
 ### Cloud connection preflight
 
 | AWS setup | Azure setup |
@@ -334,7 +359,7 @@ The profile file is `sdmc:/switch/DevOpsNX2/profiles.tsv` (format 3). It stores 
 | `src/cloud_connection.cpp` | Cloud connection configuration and provider-specific fixed HTTPS preflight targets |
 | `src/cloud_inventory.cpp` | Bounded local cloud inventory parsing, provider/kind filters and profile-label matching |
 | `src/providers.cpp`, `src/integrations.hpp` | Provider integrations and extension registry |
-| `tools/` | Screenshot renderer, offline exporter, fonts, icon and NRO validation |
+| `tools/` | Screenshot renderer, offline cluster/cloud exporters, fonts, icon and NRO validation |
 
 ## Testing
 
@@ -344,7 +369,7 @@ bash tools/screenshots.sh
 python3 tools/check_nro.py dist/switch/DevOpsNX2/DevOpsNX2.nro
 ```
 
-Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, run filters and completed-step counts, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation, including AWS/Azure inventory limits, profile matching, endpoint construction, independent preflight results, cancellation and V1/V2 profile migration. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
+Host-side tests cover dispatcher, palette, profile/category persistence, diagnostics, SSH fingerprint checks, GitHub response/session handling, run filters and completed-step counts, cluster login, permissions, strict partial metadata lists, named Table detail validation, pagination query handling, local name filtering and offline snapshot validation, including AWS/Azure inventory limits, projected JSON conversion and native parser interoperability, profile matching, endpoint construction, independent preflight results, cancellation and V1/V2 profile migration. The screenshot tool requires a C++17 compiler and Python Pillow. Synthetic NRO checks validate packaging metadata, not execution correctness.
 
 Optional isolated OpenSSH handshake test (OpenSSH server, ssh-keygen, Python 3 and host libssh2 required):
 

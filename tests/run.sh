@@ -42,5 +42,6 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/cluster_export_test.py
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/ui.cpp src/cloud_inventory.cpp src/cloud_connection.cpp src/cluster_access.cpp src/cluster_live.cpp src/cluster_detail.cpp src/cluster_snapshot.cpp src/github_state.cpp src/command_palette.cpp src/core.cpp src/catalog.cpp src/providers.cpp src/profiles.cpp tests/ui_test.cpp -o "$tmp/ui"
 "$tmp/ui"
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -I src src/cloud_inventory.cpp src/cloud_connection.cpp tests/cloud_test.cpp -o "$tmp/cloud"
-"$tmp/cloud" "$tmp/cloud.tsv"
+PYTHONDONTWRITEBYTECODE=1 python3 tests/cloud_export_test.py "$tmp"
+"$tmp/cloud" "$tmp/cloud.tsv" "$tmp/aws-export.tsv" "$tmp/azure-export.tsv"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/nro_test.py

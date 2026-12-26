@@ -1,0 +1,4 @@
+[
+  {"name": "demo-api", "location": "eu-west-1", "state": "running"},
+  {"name": "demo-batch", "location": "eu-west-1"}
+]

@@ -1,0 +1,4 @@
+[
+  {"name": "demo-api", "location": "westeurope", "state": "PowerState/running"},
+  {"name": "demo-batch", "location": "westeurope", "state": "PowerState/deallocated"}
+]
