@@ -40,6 +40,13 @@ int main(int argc,char** argv){
     b.search("db");b.next_state();b.replace(demo_cloud(p));assert(!b.filtered());
     assert(parse_cloud_inventory(header,p,"Demo cloud",s,notice)&&s.items.empty());
     b.replace(s);b.move(1);assert(b.rows().empty()&&b.selected()==0);
+    assert(!b.inspect());b.move_page(1);assert(b.selected()==0);
+    b.replace(demo_cloud(p));assert(b.inspect());b.move_page(1);
+    assert(b.selected()==4&&b.inspecting());b.move_page(1);assert(b.selected()==4);
+    b.move_page(-1);assert(b.selected()==0);b.close_detail();
+    assert(b.search("demo")&&b.inspect());b.move(1);b.close_detail();
+    assert(!b.inspecting()&&b.query()=="demo"&&b.selected()==1);
+    assert(b.inspect());b.replace(s);assert(!b.inspecting());
     CloudConnection cfg;cfg.profile="Demo cloud";cfg.region="eu-west-1";
     assert(cloud_config_ready(cfg));
     assert(cloud_endpoint(cfg,CloudEndpoint::Identity)=="https://oidc.eu-west-1.amazonaws.com/");

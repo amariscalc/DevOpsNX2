@@ -39,6 +39,10 @@ int main(int argc,char** argv) {
     parse_cloud_inventory("DEVOPSNX2_CLOUD_V1\tAWS\tDemo cloud\nEC2\tdemo-app\teu-west-1\tRunning\nRDS\tdemo-db\teu-west-1\tAvailable\n",CloudProvider::AWS,"Demo cloud",approved,status);
     cloud.replace(approved);draw_cloud(c,cloud,"Demo cloud","Certification/Development",status);
     if(!save(c,base+"/cloud-local.ppm"))return 1;
+    approved.items.push_back({"EKS","analytics-development-platform-eu-west-1-blue-cluster-background-processing-workers","eu-west-1","Available"});
+    cloud.replace(approved);cloud.move(-1);cloud.inspect();
+    draw_cloud(c,cloud,"Demo cloud","Certification/Development","");
+    if(!save(c,base+"/cloud-detail.ppm"))return 1;
     CloudConnection cfg;cfg.profile="Demo cloud";cfg.region="eu-west-1";
     DiagnosticSnapshot preflight;CloudPreflightResults checks;draw_cloud_connection(c,cfg,CloudEndpoint::Identity,checks,{});
     if(!save(c,base+"/cloud-aws-connection.ppm"))return 1;
@@ -189,7 +193,7 @@ int main(int argc,char** argv) {
     diag=DiagnosticSnapshot{};diag.state=CheckState::Failed;diag.dns_ms=26;diag.tcp_ms=58;diag.total_ms=168;diag.curl_code=60;diag.phase="Failed";diag.message="Illustrative desktop result. Certificate validation failed.";
     draw_diagnostics(c,true,true,"Local IPv4: 192.0.2.20",diag);
     if(!save(c,base+"/diagnostics-failure.ppm")) return 1;
-    std::deque<Entry> log{{"DevOpsNX2 0.2.8",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
+    std::deque<Entry> log{{"DevOpsNX2 0.2.9",green},{"Native Switch 2 DevOps workspace",ink},{"Desktop UI preview; no network request made.",muted},{"nx2> providers",green}};
     for(const auto& line:dispatch("providers").lines) log.push_back({line,ink});
     draw_terminal(c,0,"PREVIEW",log,0,"PROFILE: Demo cloud");
     if(!save(c,base+"/terminal.ppm")) return 1;

@@ -78,7 +78,7 @@ void shell(Canvas& c,Screen active,bool show_shortcuts=true) {
     c.text(87,14,"DevOpsNX2",ink,Font::Heading,330);
     c.text(89,52,"Native DevOps workspace",muted,Font::Small,330);
     c.text(887,32,"@amariscalc",cyan,Font::Body,155);
-    badge(c,1058,25,"v0.2.8",ink,raised);
+    badge(c,1058,25,"v0.2.9",ink,raised);
     badge(c,1151,25,"Preview",amber,0x392f21);
     c.round_rect(20,100,226,532,16,surface);
     const char* names[]={"Overview","Diagnostics","Terminal","Profiles","CLI library","SSH","GitHub","Clusters","Cloud"};
@@ -288,6 +288,33 @@ void draw_cloud(Canvas& c,const CloudBrowser& b,const std::string& active,const 
     const auto& s=b.snapshot();const auto rows=b.rows();const auto kinds=cloud_kinds(s.provider);
     const unsigned accent=s.provider==CloudProvider::AWS?amber:0x91b9ff;
     auto state_color=[](const std::string& value){return (value=="Available"||value=="Running")?green:value=="Failed"?red:value=="Pending"||value=="Stopped"?amber:muted;};
+    constexpr auto page=CloudBrowser::page_size;
+    if(b.inspecting()&&b.selected()<rows.size()){
+        const auto& item=*rows[b.selected()];
+        const auto color=state_color(item.state);
+        section(c,"Resource details",s.demo?"Fictional demo / no network":"Local inventory / offline");
+        block(c,268,175,988,170);
+        c.round_rect(268,175,6,170,3,accent);
+        c.text(292,191,std::string(cloud_provider_name(s.provider))+"  /  "+item.kind,accent,Font::Strong,620);
+        c.text(1000,193,"Result "+std::to_string(b.selected()+1)+" of "+std::to_string(rows.size()),muted,Font::Small,235);
+        c.text(292,234,"RESOURCE NAME",muted,Font::Small,920);
+        paragraph(c,292,264,935,item.name,ink,3);
+        block(c,268,356,710,105);
+        c.text(288,369,"LOCATION",muted,Font::Small,660);
+        paragraph(c,288,397,665,item.location,ink,2);
+        block(c,990,356,266,105);
+        c.text(1010,369,"REPORTED STATE",muted,Font::Small,225);
+        c.round_rect(1010,407,12,12,6,color);
+        c.text(1034,397,item.state,color,Font::Strong,205);
+        block(c,268,472,988,160);
+        c.text(288,486,"INVENTORY SOURCE",muted,Font::Small,930);
+        c.text(288,515,s.demo?"Demo / no linked profile":s.profile,ink,Font::Body,945);
+        c.rect(288,552,945,1,line);
+        c.text(288,571,s.demo?"Sample data":environment,accent,Font::Small,935);
+        c.text(288,600,"Page "+std::to_string(b.selected()/page+1)+" of "+std::to_string((rows.size()+page-1)/page),muted,Font::Small,930);
+        hints(c,{{"Up/Down","Resource"},{"L/R","Page"},{"B","Inventory"},{"+","Exit"}});
+        return;
+    }
     section(c,"Cloud inventory",s.demo?"Fictional demo / no network":"Local approved inventory / not live");
     const CloudProvider ps[]={CloudProvider::AWS,CloudProvider::Azure};
     for(size_t i=0;i<2;++i){
@@ -308,12 +335,13 @@ void draw_cloud(Canvas& c,const CloudBrowser& b,const std::string& active,const 
     block(c,268,378,630,254);block(c,908,378,348,254);
     c.text(283,389,"RESOURCES / "+std::to_string(rows.size())+" of "+std::to_string(s.items.size()),muted,Font::Small,570);
     c.text(547,389,std::string("State   ")+b.state(),accent,Font::Small,170);
-    c.text(735,389,rows.empty()?"":("Page "+std::to_string(b.selected()/4+1)+" / "+std::to_string((rows.size()+3)/4)),muted,Font::Small,145);
+    c.text(735,389,rows.empty()?"":("Page "+std::to_string(b.selected()/page+1)+" / "+std::to_string((rows.size()+page-1)/page)),muted,Font::Small,145);
     c.text(923,389,"SELECTED RESOURCE",muted,Font::Small,310);
     if(rows.empty())paragraph(c,283,430,595,b.filtered()?"No matches. Press B to clear all filters.":"This inventory is empty.",muted,3);
     const size_t selected=b.selected();
-    for(size_t i=(selected/4)*4;i<rows.size()&&i<(selected/4)*4+4;++i){
-        int y=415+int(i-(selected/4)*4)*46;const auto& r=*rows[i];
+    const auto first=selected/page*page;
+    for(size_t i=first;i<rows.size()&&i<first+page;++i){
+        int y=415+int(i-first)*46;const auto& r=*rows[i];
         unsigned fg=state_color(r.state);
         focus(c,280,y,606,42,i==selected);
         c.round_rect(291,y+10,8,22,4,fg);c.text(308,y+1,r.name,ink,Font::Body,375);
@@ -332,7 +360,7 @@ void draw_cloud(Canvas& c,const CloudBrowser& b,const std::string& active,const 
     const auto search=b.query().empty()?"Search by name or location":"Search   "+b.query();
     c.text(283,605,search,b.query().empty()?muted:cyan,Font::Small,600);
     hints(c,{{"Left/Right","Provider"},{"L/R","Kind"},{"Up/Down","Select"},{"ZL","Search"},{"ZR","State"}},649);
-    hints(c,{{"A","Connection"},{"X","Load TSV"},{"Y","Demo"},{"B",b.filtered()?"Clear filters":"Back"},{"+","Exit"}},684);
+    hints(c,{{"-","Details"},{"A","Connection"},{"X","Load TSV"},{"Y","Demo"},{"B",b.filtered()?"Clear filters":"Back"},{"+","Exit"}},684);
     c.text(880,650,notice,amber,Font::Small,375);
 }
 void draw_cluster(Canvas& c,const ClusterBrowser& browser,const std::string& notice){

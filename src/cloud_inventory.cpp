@@ -66,16 +66,28 @@ CloudSnapshot demo_cloud(CloudProvider p){
     s.demo=true;return s;
 }
 void CloudBrowser::replace(CloudSnapshot s){data_=std::move(s);reset_filters();}
-void CloudBrowser::reset_filters(){query_.clear();kind_=state_=selected_=0;}
+void CloudBrowser::reset_filters(){close_detail();query_.clear();kind_=state_=selected_=0;}
 bool CloudBrowser::search(const std::string& value){
     if(!value.empty()&&!label(value,96))return false;
+    close_detail();
     query_=value;
     selected_=0;
     return true;
 }
 const char* CloudBrowser::state() const{return states[state_];}
-void CloudBrowser::next_state(){state_=cycle(state_,std::size(states),1);selected_=0;}
-void CloudBrowser::move_kind(int delta){kind_=cycle(kind_,cloud_kinds(data_.provider).size(),delta);selected_=0;}
+void CloudBrowser::next_state(){close_detail();state_=cycle(state_,std::size(states),1);selected_=0;}
+void CloudBrowser::move_kind(int delta){close_detail();kind_=cycle(kind_,cloud_kinds(data_.provider).size(),delta);selected_=0;}
+bool CloudBrowser::inspect(){
+    inspecting_=selected_<rows().size();
+    return inspecting_;
+}
+void CloudBrowser::move_page(int delta){
+    const auto count=rows().size();
+    if(!count||!delta)return;
+    const auto start=selected_/page_size*page_size;
+    if(delta<0)selected_=start>=page_size?start-page_size:0;
+    else if(start+page_size<count)selected_=start+page_size;
+}
 void CloudBrowser::move(int delta){selected_=cycle(selected_,rows().size(),delta);}
 std::vector<const CloudResource*> CloudBrowser::rows() const{
     auto kinds=cloud_kinds(data_.provider);std::vector<const CloudResource*> out;

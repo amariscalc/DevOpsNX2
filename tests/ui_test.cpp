@@ -59,6 +59,11 @@ int main() {
     draw_cluster_detail(c,lq,detail,99);
     CloudBrowser cb;cb.replace(demo_cloud(CloudProvider::AWS));draw_cloud(c,cb,"Demo AWS","Development","Demo");
     cb.replace(demo_cloud(CloudProvider::Azure));cb.move_kind(1);draw_cloud(c,cb,"","","Demo");
+    CloudSnapshot wide=demo_cloud(CloudProvider::AWS);
+    wide.items[0].name=std::string(96,'W');wide.items[0].location=std::string(48,'W');
+    cb.replace(wide);assert(cb.inspect());draw_cloud(c,cb,"","","");
+    assert(c.measure(std::string(32,'W'),Font::Body)<=935);
+    assert(c.measure(std::string(24,'W'),Font::Body)<=665);
     CloudConnection cfg;cfg.profile="Demo";cfg.region="eu-west-1";CloudPreflightResults checks;draw_cloud_connection(c,cfg,CloudEndpoint::Identity,checks,{});
     cfg.provider=CloudProvider::Azure;checks.set(CloudEndpoint::ControlPlane,diag);draw_cloud_connection(c,cfg,CloudEndpoint::ControlPlane,checks,{});
     draw_dashboard(c,0,DashboardState{});

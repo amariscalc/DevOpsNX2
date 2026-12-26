@@ -139,6 +139,10 @@ Press **ZL** to find a resource by part of its name or location. Matching ignore
 
 <img src="docs/screenshots/cloud-filtered.png" width="1000" alt="Azure demo filtered to failed resources in locations containing west">
 
+Press **Minus (−)** on a matching row to read its full name, location, reported state and inventory source. Use **Up/Down** to browse the filtered results or **L/R** to jump to the first resource on the previous or next page. **B** returns to the list with your filters and current selection intact. Demo details always identify their sample origin, even when a profile is active.
+
+<img src="docs/screenshots/cloud-detail.png" width="1000" alt="Offline AWS resource details with a long EKS cluster name and profile source">
+
 Copy a reviewed tab-separated file to `sdmc:/switch/DevOpsNX2/aws.tsv` or `sdmc:/switch/DevOpsNX2/azure.tsv`. The first line is `DEVOPSNX2_CLOUD_V1<TAB>provider<TAB>exact profile name`. Each subsequent row is `kind<TAB>name<TAB>location<TAB>state` (literal tabs, no header). Example files: [AWS](docs/examples/aws.tsv), [Azure](docs/examples/azure.tsv). Adapt the profile label to your active connection.
 
 - AWS kinds: EC2, EKS, RDS, S3, Lambda.

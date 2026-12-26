@@ -28,11 +28,17 @@ public:
     bool filtered() const{return kind_||state_||!query_.empty();}
     void move_kind(int);
     void move(int);
+    void move_page(int);
+    bool inspect();
+    bool inspecting() const{return inspecting_;}
+    void close_detail(){inspecting_=false;}
+    static constexpr size_t page_size=4;
     size_t kind_index() const{return kind_;}
     size_t selected() const{return selected_;}
     const CloudSnapshot& snapshot() const{return data_;}
     std::vector<const CloudResource*> rows() const;
 private:
+    bool inspecting_=false;
     CloudSnapshot data_;
     std::string query_;
     size_t state_=0;
